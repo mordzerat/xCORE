@@ -1,6 +1,6 @@
 # Background jobs for mods
 
-**API 1 is in source builds, pending release.** xCORE 1.0.0 does not include it. Use `jars/xCORE.jar` from a [source build](DEVELOPMENT.md#build) as a compile-only dependency. Do not bundle the JAR or its classes with your mod. Players can leave xCORE uninstalled or [disable jobs](../README.md#background-jobs-for-other-mods).
+**Jobs API 1 ships with [xCORE 1.1.0](https://github.com/mordzerat/xCORE/releases/tag/v1.1.0).** Use `jars/xCORE.jar` from the release ZIP as a compile-only dependency. Do not bundle the JAR or its classes with your mod. Players can leave xCORE uninstalled or [disable jobs](../README.md#background-jobs-for-other-mods). Keep a fallback for older versions that lack the API.
 
 ## Example
 

@@ -1,10 +1,10 @@
 # xCORE
 
-**xCORE 1.0.0** · **Starsector 0.98.5a-RC10** · [Downloads and release notes](https://github.com/mordzerat/xCORE/releases)
+**xCORE 1.1.0** · **Starsector 0.98.5a-RC10** · [Download ZIP](https://github.com/mordzerat/xCORE/releases/download/v1.1.0/xCORE-1.1.0.zip) · [Release notes](https://github.com/mordzerat/xCORE/releases/tag/v1.1.0)
 
 Smoother large battles in [Starsector](https://fractalsoftworks.com/). xCORE runs ship and fighter AI, and automatic weapon targeting, on several CPU cores. The unmodified game does all of this on one. It needs no other mods and no changes to the launcher.
 
-[Install](#install) · [Recommended](#recommended-with-xcore) · [Threads](#threads) · [Speed](#speed) · [Questions](#questions)
+[Install](#install) · [Recommended](#recommended-with-xcore) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Speed](#speed) · [Questions](#questions)
 
 ## Install
 
@@ -13,7 +13,7 @@ You need [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10**. The launc
 1. With Starsector closed, extract the ZIP into the game's `mods` folder. Check that `mods/xCORE/mod_info.json` exists.
 2. Enable **xCORE** in the launcher and start the game.
 
-This is a first release. Copy your `saves` folder before you use it in a campaign you care about.
+When upgrading, back up your settings, replace the old `xCORE` folder and reapply any custom values to the new settings file. Keep a backup of your `saves` folder.
 
 ## Recommended with xCORE
 
@@ -44,9 +44,25 @@ To choose yourself, change `xcoreThreads` in `mods/xCORE/data/config/settings.js
 
 Count cores, not threads. Windows shows both in Task Manager under Performance > CPU. `0` is automatic and `1` turns xCORE off. Set `xcoreShowStatus` to `false` to hide the message.
 
-### Background jobs for other mods
+## Background jobs for other mods
 
-**Source builds only, pending release.** Mods that use the [jobs API](docs/JOBS.md) can run calculations on workers separate from xCORE's AI threads. These settings are in the same file.
+**xCORE 1.1.0 includes Jobs API 1.** Players only need to install and enable xCORE. Each mod chooses which calculations to send to it.
+
+Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
+
+1. On the game thread, copy the data the calculation needs and call `XCoreJobs.trySubmit(modId, task, success, failure)`. It returns an `Optional<Job>`. Keep the handle if present. If empty, calculate locally or defer the work.
+2. A worker runs the task on the immutable copy. Keep access to Starsector objects, the UI and rendering on the game thread.
+3. On a later frame, xCORE calls `success` or `failure` on the game thread. Check that the result still applies. Call `job.cancel()` to suppress pending callbacks when the view closes or the input changes. Never wait for a worker.
+
+### Example from Exiled Sector
+
+[Exiled Sector](https://github.com/mordzerat/ExiledSector) uses the 250 ms pause after you type to [search stashes with 256 or more rows](https://github.com/mordzerat/ExiledSector/blob/8155031a6e8191e8a609a8aba1fcd3f75485aa19/exiledsector-core/src/main/java/exiledsector/ui/socket/ItemStorageQuery.java). A worker searches copied text and returns matching row numbers. When the pause ends, the game thread applies the current filters and sort order. If xCORE is missing, busy or late, Exiled Sector runs the search locally.
+
+It also [calculates Atlas territory and biome borders](https://github.com/mordzerat/ExiledSector/blob/8155031a6e8191e8a609a8aba1fcd3f75485aa19/exiledsector-star-charts/src/main/java/exiledsector/ui/atlas/AtlasTerritoryBorders.java) from copied map cells. The game thread draws the finished borders.
+
+### Job settings
+
+Edit `mods/xCORE/data/config/settings.json` and restart the game.
 
 | Setting | What it controls |
 | --- | --- |
@@ -91,6 +107,7 @@ Nothing in it is made for Windows only, but it has only been tested there.
 | Document | What is in it |
 | --- | --- |
 | [Development](docs/DEVELOPMENT.md) | Building, testing and how it works |
+| [Jobs API guide](docs/JOBS.md) · [Java example](docs/examples/RoutePicker.java) | How to use xCORE as an optional dependency, cancel jobs and handle unavailable workers |
 | [Contributing](CONTRIBUTING.md) | How to help, and the agreement that goes with it |
 | [Notice](NOTICE.md) | Copyright and the additional license terms |
 
