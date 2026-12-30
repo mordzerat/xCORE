@@ -1,12 +1,27 @@
 param(
-    [string]$Game = 'C:\Program Files (x86)\Fractal Softworks\Starsector',
-    [string]$Jdk = 'C:\Program Files\Java\jdk-17',
+    [string]$Game = $env:STARSECTOR_HOME,
+    [string]$Jdk = $env:JAVA_HOME,
     [switch]$Test,
-    [switch]$Package
+    [switch]$Package,
+    [switch]$FastRendering
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Game -or -not (Test-Path -LiteralPath "$Game\starsector-core\starfarer.api.jar" -PathType Leaf)) {
+    throw 'Set STARSECTOR_HOME or pass -Game to the Starsector installation containing starsector-core\starfarer.api.jar.'
+}
+foreach ($tool in 'java.exe','javac.exe','jar.exe') {
+    if (-not $Jdk -or -not (Test-Path -LiteralPath "$Jdk\bin\$tool" -PathType Leaf)) {
+        throw "Set JAVA_HOME or pass -Jdk to a JDK containing bin\$tool."
+    }
+}
+$Game = (Resolve-Path -LiteralPath $Game).ProviderPath
+$Jdk = (Resolve-Path -LiteralPath $Jdk).ProviderPath
+$coreDir = Join-Path $Game 'starsector-core'
+if ($FastRendering -and ($Test -or $Package) -and -not (Test-Path -LiteralPath "$coreDir\fr.jar" -PathType Leaf)) {
+    throw '-FastRendering requires an installed starsector-core\fr.jar.'
+}
 $meta = Get-Content -Raw "$PSScriptRoot\mod_info.json" | ConvertFrom-Json
-$core = "$Game\starsector-core\*"
+$core = "$coreDir\*"
 $asm = "$PSScriptRoot\agent\lib\asm-9.1.jar;$PSScriptRoot\agent\lib\asm-tree-9.1.jar"
 $work = "$PSScriptRoot\build\$(New-Guid)"
 New-Item -ItemType Directory -Path $work | Out-Null
@@ -28,14 +43,33 @@ Build agent $core 'agent\xCORE-agent.jar' "Agent-Class: xcore.agent.Agent`nCan-R
 Build patcher $asm 'agent\lib\patcher.jar'
 
 if ($Test -or $Package) {
+    $plugin = Join-Path $PSScriptRoot $meta.jars[0]
     $agent = "$PSScriptRoot\agent\xCORE-agent.jar"
+    $testClasspath = "$plugin;$agent;$core"
     $tests = Get-ChildItem "$PSScriptRoot\tests" -Recurse -Filter *.java
-    & "$Jdk\bin\javac.exe" --release 17 -proc:none -encoding UTF-8 -classpath "$agent;$core" -d "$work\tests" $tests.FullName
+    & "$Jdk\bin\javac.exe" --release 17 -proc:none -encoding UTF-8 -classpath $testClasspath -d "$work\tests" $tests.FullName
     if ($LASTEXITCODE) { throw 'Test compilation failed' }
+    & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin" xcore.JobQueueTest
+    if ($LASTEXITCODE) { throw 'JobQueueTest failed' }
+    & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin;$core" xcore.JobsLifecycleTest
+    if ($LASTEXITCODE) { throw 'JobsLifecycleTest failed' }
+    # The game's obfuscated classes only load without bytecode verification, which is how the game starts too.
+    $options = @('-ea', '-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationLocal', '-XX:-BytecodeVerificationRemote',
+        '-Djava.awt.headless=true', "-Djava.library.path=$coreDir\native\windows")
     foreach ($testName in 'TunerTest','NearbySetTest','PatchTest') {
-        # The game's obfuscated classes only load without bytecode verification, which is how the game starts too.
-        & "$Jdk\bin\java.exe" -ea '-XX:+UnlockDiagnosticVMOptions' '-XX:-BytecodeVerificationLocal' '-XX:-BytecodeVerificationRemote' '-Djava.awt.headless=true' "-Djava.library.path=$Game\starsector-core\native\windows" -classpath "$work\tests;$agent;$core" "xcore.agent.$testName" $agent
-        if ($LASTEXITCODE) { throw "$testName failed" }
+        $useRenderer = $FastRendering -and $testName -eq 'PatchTest'
+        $extra = @()
+        if ($useRenderer) {
+            $extra = @('-Dlog4j.defaultInitOverride=true', '-javaagent:fr.jar')
+            # Fast Rendering reads starfarer_obf.jar relative to the working directory.
+            Push-Location -LiteralPath $coreDir
+        }
+        try {
+            & "$Jdk\bin\java.exe" @options @extra -classpath "$work\tests;$testClasspath" "xcore.agent.$testName" $agent
+            if ($LASTEXITCODE) { throw "$testName failed" }
+        } finally {
+            if ($useRenderer) { Pop-Location }
+        }
     }
 }
 if ($Package) {

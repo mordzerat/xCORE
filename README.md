@@ -44,6 +44,17 @@ To choose yourself, change `xcoreThreads` in `mods/xCORE/data/config/settings.js
 
 Count cores, not threads. Windows shows both in Task Manager under Performance > CPU. `0` is automatic and `1` turns xCORE off. Set `xcoreShowStatus` to `false` to hide the message.
 
+### Background jobs for other mods
+
+**Source builds only, pending release.** Mods that use the [jobs API](docs/JOBS.md) can run calculations on workers separate from xCORE's AI threads. These settings are in the same file.
+
+| Setting | What it controls |
+| --- | --- |
+| `xcoreJobThreads` | `0` uses up to two workers. Use `-1` to disable jobs or a positive number to request up to eight. xCORE reserves one logical processor from the configured thread count for the game. |
+| `xcoreCombatJobs` | `true` runs one combat job at a time. Set it to `false` to disable new jobs in combat. Campaign calculations already running can finish in the background. |
+
+Setting `xcoreThreads` to `1` disables both features. On RC10 the jobs API can still work if the AI patch cannot load. The limits apply to participating mods. They do not restrict threads created by other mods.
+
 ## Speed
 
 Time for one simulation step in heavy fighting, on an Intel i7-8700 with 6 threads:

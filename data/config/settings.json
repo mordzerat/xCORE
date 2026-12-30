@@ -6,6 +6,12 @@
   #   2 cores: 2    4 cores: 3 or 4    6 cores: 4 to 6    8 or more: 6 to 8
   "xcoreThreads": 0,
 
+  # Shared background jobs for mods. 0 = automatic (up to two), -1 = disabled.
+  # Positive values request up to eight workers. Leave one CPU thread for the game.
+  "xcoreJobThreads": 0,
+  # Allow one background worker during battles. Disable if battles are CPU limited.
+  "xcoreCombatJobs": true,
+
   # Show a short message in battle with the number of threads in use.
   "xcoreShowStatus": true,
 

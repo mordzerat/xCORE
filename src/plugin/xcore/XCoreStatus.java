@@ -15,6 +15,7 @@ public class XCoreStatus extends BaseEveryFrameCombatPlugin {
     @Override public void init(CombatEngineAPI engine) { XCorePlugin.start(); }
 
     @Override public void advance(float amount, List<InputEventAPI> events) {
+        XCoreJobs.advance(GameState.COMBAT);
         String s = System.getProperty("xcore.status", "off");
         if (!s.equals(logged)) { logged = s; Global.getLogger(XCoreStatus.class).info("xCORE " + s); }
         String p = System.getProperty("xcore.problem", "");
