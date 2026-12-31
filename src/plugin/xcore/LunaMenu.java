@@ -26,6 +26,7 @@ final class LunaMenu {
         // CPU choices apply across tabs. Unsaved edits take precedence, then the visible controls.
         var values = new HashMap<String, Object>();
         values.put("xcoreThreadMode", LunaSettings.getString(MOD, "xcoreThreadMode"));
+        if (Boolean.getBoolean("fr.detail.supported")) values.put("xcoreDetail", LunaSettings.getString(MOD, "xcoreDetail"));
         values.put("xcoreLimitEnabled", LunaSettings.getBoolean(MOD, "xcoreLimitEnabled"));
         values.put("xcoreThreadLimit", LunaSettings.getInt(MOD, "xcoreThreadLimit"));
         for (var edit : panel.getChangedSettings()) {
@@ -59,6 +60,7 @@ final class LunaMenu {
         boolean workers = on && !(capped && Integer.valueOf(1).equals(values.get("xcoreThreadLimit")));
         boolean cuda = workers && Boolean.TRUE.equals(values.get("xcoreCuda"));
         return switch (id) {
+            case "xcoreTargetFps", "xcoreParticles", "xcoreFighterDetail", "xcoreDebris" -> "CUSTOM".equals(values.get("xcoreDetail"));
             case "xcoreLimitEnabled" -> on;
             case "xcoreThreadLimit" -> on && capped;
             case "xcoreThreads" -> workers && "Fixed".equals(mode);

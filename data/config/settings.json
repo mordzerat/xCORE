@@ -2,7 +2,7 @@
   # With LunaLib enabled, these values seed the menu and its Reset button.
   # Saved menu choices take priority. Restart after changing performance settings.
 
-  # -1 starts combat AI at half the processor budget (rounded up), then tunes during play.
+  # -1 starts combat AI at half the CPU budget, or the full budget for crowded fleets, then tunes.
   # Counts include the game thread. 0 = all available, 1 = off, 2 or higher = fixed total.
   "xcoreThreads": -1,
 

@@ -50,6 +50,7 @@ public class Patcher implements ClassFileTransformer {
             switch (name) {
                 case ENGINE -> {
                     pass(n);
+                    CombatHooks.removals(n);
                     expect(locked(n, m -> Set.of("addObject", "removeObject", "isShipAlive").contains(m.name)) == 3, "engine lists");
                     customData(n);
                     end(n);
@@ -57,7 +58,12 @@ public class Patcher implements ClassFileTransformer {
                 case TASKS -> expect(locked(n, m -> (m.access & (ACC_PUBLIC | ACC_STATIC)) == ACC_PUBLIC) > 10, "fleet orders");
                 case SCRATCH -> expect(locked(n, m -> m.desc.equals("(L" + C + "entities/Ship;)L" + FLAGS + ";")) == 1, "AI flag lookup");
                 // Lists are created on first use.
-                case REPO -> expect(guard(n, m -> m.name.equals("getList") && m.desc.equals("(Ljava/lang/Class;)Ljava/util/List;"), true) == 1, "object lists");
+                case REPO -> {
+                    CombatHooks.repository(n);
+                    expect(guard(n, m -> m.name.equals("getList") && m.desc.equals("(Ljava/lang/Class;)Ljava/util/List;"), true) == 1, "object lists");
+                }
+                case C + "CombatFleetManager" -> CombatHooks.members(n);
+                case C + "ai/attack/AttackAIModule" -> CombatHooks.retry(n);
                 case AIM -> aim(n);
                 case APPROACH -> expect(changed, "maneuver scratch data");
                 case LISTENERS -> listeners(n);
@@ -65,7 +71,7 @@ public class Patcher implements ClassFileTransformer {
                 case TIMEOUTS -> expect(guard(n, m -> (m.access & (ACC_PUBLIC | ACC_STATIC)) == ACC_PUBLIC, true) == 9, "timed custom data");
                 // The first caller sets the initialized flag before it finishes building the shared list.
                 case SWARM -> expect(locked(n, m -> m.name.equals("init") && m.desc.equals("()V") && (m.access & ACC_STATIC) != 0) == 1, "swarm list");
-                case NEARBY -> nearby(n);
+                case NEARBY -> CombatHooks.nearby(n);
                 case SHIP -> ship(n);
                 case BASIC, FIGHTER -> expect(view(n, "getCurrentManeuver", MANEUVER, "maneuver") == 1, "current maneuver");
                 case SEQUENCE -> sequence(n);
@@ -364,16 +370,6 @@ public class Patcher implements ClassFileTransformer {
     }
 
     static AbstractInsnNode real(AbstractInsnNode i) { do i = i.getPrevious(); while (i != null && i.getOpcode() < 0); return i; }
-
-    /** Uses a faster set for nearby-object lookups. */
-    void nearby(ClassNode n) {
-        int k = 0;
-        for (MethodNode m : n.methods) if (m.name.equals("<init>")) for (AbstractInsnNode i : m.instructions.toArray()) {
-            if (i instanceof TypeInsnNode t && t.desc.equals("java/util/LinkedHashSet")) { t.desc = "xcore/agent/NearbySet"; k++; }
-            if (i instanceof MethodInsnNode c && c.owner.equals("java/util/LinkedHashSet")) { c.owner = "xcore/agent/NearbySet"; k++; }
-        }
-        if (k != 2) fail("nearby lookup");
-    }
 
     static final String VIEW = "xcore/agent/View";
 

@@ -117,6 +117,14 @@ public class LunaConfigTest {
     public static void main(String[] args) throws Exception {
         setup();
         checkControls();
+        if (args.length > 0 && args[0].equals("standalone")) {
+            assert XCoreSettings.current().threads() == 6;
+            assert LunaSettingsLoader.getSettingsData().stream().noneMatch(f -> "Combat visuals".equals(f.getTab()));
+            assert System.getProperty("fr.detail.menu") == null;
+            System.out.println("Standalone LunaConfigTest passed");
+            return;
+        }
+        System.setProperty("fr.detail.supported", "true");
         int processors = Runtime.getRuntime().availableProcessors();
         if (processors == 1) LunaSettingsLoader.INSTANCE.load(); // Exercise both mod load orders.
         var active = XCoreSettings.current();
@@ -135,7 +143,23 @@ public class LunaConfigTest {
                 assert field.getMinValue() <= value && value <= field.getMaxValue();
             }
         }
-        assert List.copyOf(tabs).equals(List.of("CPU", "GPU", "Background jobs", "Interface"));
+        assert List.copyOf(tabs).equals(List.of("CPU", "GPU", "Background jobs", "Interface", "Combat visuals"));
+        assert "ULTRA".equals(System.getProperty("fr.detail.menu"));
+        assert !Boolean.getBoolean("fr.hud.menu.campaign") && Boolean.getBoolean("fr.hud.menu.combat");
+        save("xcoreHudCampaign", true, "xcoreHudCombat", false, "xcoreHudHardware", true);
+        assert Boolean.getBoolean("fr.hud.menu.campaign") && !Boolean.getBoolean("fr.hud.menu.combat");
+        assert Boolean.getBoolean("fr.hud.menu.hardware");
+        for (String id : List.of("xcoreTargetFps", "xcoreParticles", "xcoreFighterDetail", "xcoreDebris")) {
+            assert LunaMenu.enabled(id, Map.of("xcoreDetail", "CUSTOM"));
+            assert !LunaMenu.enabled(id, Map.of("xcoreDetail", "PERFORMANCE"));
+            assert !LunaMenu.enabled(id, Map.of("xcoreDetail", "ULTRA"));
+        }
+        save("xcoreDetail", "PERFORMANCE");
+        assert "PERFORMANCE,26,10,true,true".equals(System.getProperty("fr.detail.menu"));
+        save("xcoreDetail", "CUSTOM", "xcoreTargetFps", 45, "xcoreParticles", 60, "xcoreFighterDetail", false);
+        assert "CUSTOM,45,60,false,true".equals(System.getProperty("fr.detail.menu"));
+        save("xcoreDetail", "ULTRA");
+        assert "ULTRA".equals(System.getProperty("fr.detail.menu"));
         assert LunaSettings.getString("xcore", "xcoreThreadMode").equals("Fixed");
         assert LunaSettings.getString("xcore", "xcoreCombatCudaMode").equals("Custom");
 

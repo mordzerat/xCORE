@@ -17,11 +17,11 @@ Run from the repository root.
 
 Both commands replace the three built JARs in this checkout. `JobQueueTest`, `JobsLifecycleTest` and `LunaConfigTest` run with normal bytecode verification. Only `JobQueueTest` runs without the game JARs. `-Package` also writes the installable ZIP and its checksum to `release/`.
 
-`JobsLifecycleTest` runs without LunaLib or LazyLib. `LunaConfigTest` loads both libraries against an in-memory common folder and checks both load orders, imported values, saved overrides, restart behavior and live status messages. `LunaConfig` registers the fields through `SettingsCreator` so existing JSON values supply the defaults. Only the status toggle is read again after startup.
+`JobsLifecycleTest` runs without LunaLib or LazyLib. `LunaConfigTest` loads both libraries against an in-memory common folder and checks load order, saved overrides, restart behavior, live status messages, HUD switches and combat visuals. `LunaConfig` registers fields through `SettingsCreator` using the existing JSON defaults. Interface and visual changes apply on save. FR controls are available only when a compatible agent advertises support.
 
 `LunaMenu` reads the active xCORE panel in LunaLib 2.1.0 to dim and disable inactive controls. It uses unsaved edits from other tabs and the visible controls without changing the startup configuration. If the panel API changes, xCORE logs a warning and skips dimming.
 
-Fast Rendering handles RC10's obfuscated field names on Java 28. The engine tests use the installed `starsector-core/fr.jar`. Add `-TestCuda` on a CUDA machine to compare device output with Java and exercise the combined CPU and GPU path.
+Run `./build.ps1 -Test` without FR to check the xCORE startup agent on RC10. The startup transformer runs before the engine loads and normalizes illegal member names for Java 28. The mod still activates its normal patches dynamically. With `-FastRendering`, FR handles these names and engine tests use the installed `starsector-core/fr.jar` instead. Add `-TestCuda` on a CUDA machine to compare device output with Java and exercise the combined CPU and GPU path.
 
 `CampaignTest` compares deterministic RC10 fixtures before and after agent attachment. The suite uses the host's actual processor count and simulates 1, 2, 16 and 24 available processors. An intentional worker exception checks serial recovery.
 

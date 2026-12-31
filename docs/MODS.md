@@ -1,4 +1,4 @@
-# xCORE 2.3.0 mod coverage
+# xCORE 2.4.0-rc.1 mod coverage
 
 The new adapters cover 226 places in 150 classes across 18 projects. Each entry counts a call or selection step that can use xCORE when the class version, input and available workers match. The counts exclude the six LazyLib and 15 mod range methods added in 2.1.0. They measure coverage only. They do not predict frame rate or GPU utilization.
 

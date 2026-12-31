@@ -16,10 +16,16 @@ final class Tuner {
     double serialMs, chosenMs;
 
     Tuner(int processors) {
+        this(processors, false);
+    }
+
+    Tuner(int processors, boolean crowded) {
         // Include the caller. Keep the starting choice measurable even on nonstandard CPU counts.
-        chosen = Math.ceilDiv(processors, 2);
-        steps = java.util.stream.IntStream.of(1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, chosen, processors)
-                .filter(n -> n <= processors).distinct().sorted().toArray();
+        int half = Math.ceilDiv(processors, 2);
+        int min = crowded ? Math.min(processors, Math.max(3, half)) : 1;
+        chosen = crowded ? processors : half;
+        steps = java.util.stream.IntStream.of(1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, half, processors)
+                .filter(n -> n >= min && n <= processors).distinct().sorted().toArray();
         samples = new int[steps.length];
         times = new long[steps.length][ROUNDS];
     }
@@ -72,7 +78,7 @@ final class Tuner {
         }
         chosen = steps[at];
         chosenMs = ms[at];
-        serialMs = Double.isFinite(ms[0]) ? ms[0] : 0;
+        serialMs = steps[0] == 1 && Double.isFinite(ms[0]) ? ms[0] : 0;
         StringBuilder s = new StringBuilder("XCORE timing:");
         for (int i = 0; i < steps.length; i++) if (Double.isFinite(ms[i]))
             s.append(String.format(Locale.ROOT, " %d=%.2fms", steps[i], ms[i]));

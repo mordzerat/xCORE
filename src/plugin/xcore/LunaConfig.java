@@ -18,7 +18,7 @@ final class LunaConfig {
 
         int threads = defaults.threads();
         addRadio(MOD, "xcoreThreadMode", "Combat AI",
-                "[Adaptive] starts at half the CPU budget and tunes during battle. [Off] disables all of xCORE, including jobs and CUDA.",
+                "[Adaptive] starts at half the CPU budget or the full budget in crowded fights. [Off] disables combat and campaign patches, jobs and CUDA.",
                 switch (threads) { case -1 -> "Adaptive"; case 0 -> "All available"; case 1 -> "Off"; default -> "Fixed"; },
                 "Adaptive,All available,Fixed,Off", "CPU");
         number("xcoreThreads", "Fixed combat threads", "Used only in [Fixed] mode. Counts include the game thread.",
@@ -58,8 +58,35 @@ final class LunaConfig {
         boolean status = defaults.showStatus().getAsBoolean();
         addBoolean(MOD, "xcoreShowStatus", "Show combat status",
                 "Show the active thread count or why xCORE is off. Applies when you save these settings.", status, "Interface");
+        if (Boolean.getBoolean("fr.detail.supported")) visualSettings();
         refresh(MOD);
+        publishVisuals();
 
+        return configured(defaults, threads, campaign, threshold, jobs, status);
+    }
+
+    private static void visualSettings() {
+        addBoolean(MOD, "xcoreHudCombat", "Show FPS / Idle in combat",
+                "Show the counter and any hardware readings during battle.", true, "Interface");
+        addBoolean(MOD, "xcoreHudCampaign", "Show FPS / Idle in campaign",
+                "Turn this off to hide the entire counter while exploring the sector.", false, "Interface");
+        addBoolean(MOD, "xcoreHudHardware", "Show CPU and GPU readings",
+                "Add per-processor load, GPU use and VRAM to the visible FPS counter on Windows.",
+                Boolean.getBoolean("fr.hud"), "Interface");
+        String tab = "Combat visuals";
+        addText(MOD, "xcoreDetailHelp", "Requires the Fast Rendering fork. Saves apply to combat visuals only.", tab);
+        addRadio(MOD, "xcoreDetail", "Visual preset",
+                "[ULTRA] keeps full detail. [PERFORMANCE] targets 26 FPS with the strongest reductions. [CUSTOM] uses the controls below.",
+                "ULTRA", "CUSTOM,PERFORMANCE,ULTRA", tab);
+        number("xcoreTargetFps", "Target FPS", "Reduce cosmetic detail below this frame rate and restore it as performance recovers.",
+                26, 15, 120, tab);
+        number("xcoreParticles", "Minimum particles (%)", "Lowest share of cosmetic smoke, glow and trail particles to draw.",
+                50, 10, 100, tab);
+        addBoolean(MOD, "xcoreFighterDetail", "Simplify distant fighters", "Hide small additive fighter effects when zoomed out under load.", true, tab);
+        addBoolean(MOD, "xcoreDebris", "Reduce debris", "Hide cosmetic debris during heavy slowdowns.", true, tab);
+    }
+
+    private static XCoreSettings configured(XCoreSettings defaults, int threads, int campaign, int threshold, int jobs, boolean status) {
         var settings = new XCoreSettings(
                 switch (LunaSettings.getString(MOD, "xcoreThreadMode")) {
                     case "Adaptive" -> -1;
@@ -110,9 +137,28 @@ final class LunaConfig {
         return value == null ? fallback : value;
     }
 
+    private static void publishVisuals() {
+        if (!Boolean.getBoolean("fr.detail.supported")) return;
+        System.setProperty("fr.hud.menu.combat", Boolean.toString(flag("xcoreHudCombat", true)));
+        System.setProperty("fr.hud.menu.campaign", Boolean.toString(flag("xcoreHudCampaign", false)));
+        System.setProperty("fr.hud.menu.hardware", Boolean.toString(flag("xcoreHudHardware", Boolean.getBoolean("fr.hud"))));
+        String preset = LunaSettings.getString(MOD, "xcoreDetail");
+        String detail = switch (preset) {
+            case "PERFORMANCE" -> "PERFORMANCE,26,10,true,true";
+            case "CUSTOM" -> "CUSTOM," + Math.min(120, number("xcoreTargetFps", 15, 26)) + ","
+                    + Math.min(100, number("xcoreParticles", 10, 50)) + "," + flag("xcoreFighterDetail", true)
+                    + "," + flag("xcoreDebris", true);
+            case null, default -> "ULTRA";
+        };
+        System.setProperty("fr.detail.menu", detail);
+    }
+
     private record StatusListener(boolean fallback) implements LunaSettingsListener {
         @Override public void settingsChanged(String modID) {
-            if (MOD.equals(modID)) XCoreStatus.setEnabled(flag("xcoreShowStatus", fallback));
+            if (MOD.equals(modID)) {
+                XCoreStatus.setEnabled(flag("xcoreShowStatus", fallback));
+                publishVisuals();
+            }
         }
     }
 }

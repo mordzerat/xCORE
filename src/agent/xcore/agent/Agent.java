@@ -26,6 +26,7 @@ public class Agent {
     static final Set<String> SCRATCH = Set.of(C + "ai.N", C + "ai.movement.maneuvers.C");
     static final String[] TARGETS = {C + "CombatEngine", C + "tasks.CombatTaskManager", C + "ai.N", API + "MutableStat",
         API + "StatBonus", API + "ShipwideAIFlags", "com.fs.util.container.repo.ObjectRepository",
+        C + "CombatFleetManager", C + "ai.attack.AttackAIModule",
         "com.fs.starfarer.campaign.fleet.FleetMember", "com.fs.starfarer.loading.specs.HullVariantSpec", C + "ai.O00O", C + "E.G$o", C + "entities.Ship",
         C + "ai.BasicShipAI", C + "ai.FighterAI", C + "ai.movement.maneuvers.oooO", C + "ai.movement.maneuvers.C",
         API + "listeners.CombatListenerUtil", "com.fs.starfarer.api.util.TimeoutTrackerMap", "com.fs.starfarer.api.impl.combat.MoteControlScript",

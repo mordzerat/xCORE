@@ -88,6 +88,10 @@ public class TunerTest {
 
     public static void main(String[] a) {
         for (int p = 1; p <= 256; p++) {
+            Tuner heavy = new Tuner(p, true);
+            expect(p, heavy.threads(), "start at full budget for crowded fleets");
+            if (heavy.steps[0] < Math.min(p, Math.max(3, (p + 1) / 2))) throw new AssertionError("slow probe");
+            if (p <= 12 && (!measure(heavy, n -> n, p, false) || p > 1 && heavy.serialMs != 0)) throw new AssertionError("invalid serial comparison");
             Tuner t = new Tuner(p);
             for (int i = 0; i < Tuner.WARMUP; i++) {
                 expect((p + 1) / 2, t.threads(), "half budget during warmup");

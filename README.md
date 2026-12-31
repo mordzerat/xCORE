@@ -1,10 +1,18 @@
 # xCORE
 
-**xCORE 2.3.0** · **Starsector 0.98.5a-RC10** · **Java 28**
+**xCORE 2.4.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion.
 
 [Install](#install) · [Settings](#settings) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+
+## Changes in 2.4.0-rc.1
+
+The optional LunaLib menu adds separate combat and campaign FPS switches, hardware readings and three visual presets when a compatible Fast Rendering agent is running. The campaign counter starts hidden. For standalone xCORE on Java 28, see the [startup option](#install).
+
+At 128 parallel AI groups, Adaptive switches to the full Java processor budget and compares counts down to half that budget, with a minimum of three when available. At fewer than 96 groups it returns to normal tuning. A fighter wing or a station and its modules can count as one group. These thresholds count AI groups independently of deployment points.
+
+During crowded battles xCORE reuses nearby grid and deployment results within each AI pass. It indexes long entity lists during removal, preserving their order and cleanup callbacks. Fighters and carriers that found no target retry after 0.81–1.19 simulated seconds. Target acquisition timing can change.
 
 ## Changes in 2.3.0
 
@@ -26,10 +34,11 @@ Thanks to [Oddisz (@andrzejsokolowski)](https://github.com/andrzejsokolowski) fo
 
 ## Install
 
-Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28**. The tested launch setup uses Mikohime and Fast Rendering 1.1.1. Older Java runtimes cannot load this build.
+Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28**. Older Java runtimes cannot load this build. Fast Rendering, LunaLib and LazyLib are optional.
 
 1. With Starsector closed, extract the ZIP into the game's `mods` folder. Check that `mods/xCORE/mod_info.json` exists.
-2. Enable **xCORE** in the launcher and start the game.
+2. With Fast Rendering, keep its normal launch options. Without FR on the stock RC10 game JAR, add `-javaagent:../mods/xCORE/agent/xCORE-agent.jar` to the JVM options when launching from `starsector-core`. This optional startup step normalizes invalid RC10 field and method names in memory before Java 28 loads them. Remove the option before deleting the mod or switching to FR.
+3. Enable **xCORE** in the launcher and start the game.
 
 When upgrading, keep `xCORE/profiles/` and back up your settings. If your mod manager replaces the entire folder, copy `profiles/` back after installing. Reapply custom JSON values before the first launch with LunaLib. Keep a backup of your `saves` folder.
 
@@ -42,11 +51,14 @@ With [LunaLib](https://github.com/Lukas22041/LunaLib/releases) and its dependenc
 | CPU | Combat AI mode, total thread limit and campaign threads | After restart |
 | GPU | CUDA, adaptive routing and combat batch size | After restart |
 | Background jobs | Worker limit and jobs during combat | After restart |
-| Interface | Combat status messages | On save |
+| Interface | Combat status messages and, with compatible FR, FPS / Idle in combat, FPS / Idle in campaign and hardware readings | On save |
+| Combat visuals | Full or adaptive cosmetic detail in the [FR fork](https://github.com/mordzerat/starsector-render) v1.2.0-rc.3 | On save |
+
+**ULTRA** keeps full detail and is the default. **PERFORMANCE** targets 26 FPS, reducing new cosmetic particles down to 10%, fading small fighter glows at wide zoom and skipping new cosmetic debris under sustained load. Existing particles keep their visibility until they expire. **CUSTOM** lets you adjust the target, minimum particle share and both effect switches. Controls dim outside CUSTOM. These menu settings require LunaLib and a compatible FR build. They leave simulation settings alone.
 
 Inactive settings are dimmed and keep their values. For example, choose **Custom** under **Combat GPU threshold** to edit the minimum batch size. Switching back to **Follow routing** dims that field again.
 
-Leave **Adaptive** selected to start combat AI at half the available CPU budget. Select **Fixed** to use a specific thread count. Choosing **Off** under Combat AI disables all of xCORE.
+Leave **Adaptive** selected to let combat AI tune its CPU use. Select **Fixed** to use a specific thread count. Choosing **Off** disables the xCORE agent and jobs. The independent FR display settings still work.
 
 LunaLib starts with your values from `mods/xCORE/data/config/settings.json`. It stores your choices separately in `saves/common/LunaSettings/xcore.json.data` across campaigns and mod updates. **Reset** in the menu restores the current JSON defaults when you save. Without LunaLib, xCORE reads the JSON file directly.
 
@@ -97,13 +109,13 @@ These hooks load automatically for recognized builds. They require no changes to
 
 ## Threads
 
-By default, combat AI starts with half the logical processors Java reports, rounded up. It measures different thread counts in large battles and adjusts as you play. A machine with 24 available threads starts with 12 and can use up to 24. Counts include the game thread. Smaller tasks use fewer threads. With only one processor the game keeps its original calculation paths.
+By default, combat AI starts with half the logical processors Java reports, rounded up. Crowded battles start at the full budget. A machine with 24 available threads normally starts with 12 and can use up to 24. Counts include the game thread. Smaller tasks use fewer threads. With only one processor the game keeps its original calculation paths.
 
 Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/config/settings.json` and restart the game.
 
 | Setting | Default | Other choices |
 | --- | --- | --- |
-| `xcoreThreads` | `-1` starts combat AI at half capacity and adapts | `0` uses all available processors, `1` disables xCORE, `2` or higher selects a fixed thread count |
+| `xcoreThreads` | `-1` tunes combat AI automatically, starting at full capacity in crowded fights | `0` uses all available processors, `1` disables xCORE, `2` or higher selects a fixed thread count |
 | `xcoreThreadLimit` | `0` adds no cap | A positive number limits the combined game thread, CPU workers, active mod jobs and CUDA submissions |
 | `xcoreCampaignThreads` | `0` follows the combat limit or uses available processors with adaptive tuning | `1` disables campaign patches, `2` or higher selects a campaign limit |
 | `xcoreCuda` | `true` | `false` keeps all calculations on the CPU |
@@ -113,7 +125,7 @@ Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/co
 
 ## Background jobs for other mods
 
-**xCORE 2.3.0 includes Jobs API 1.** Players only need to install and enable xCORE. Each mod chooses which calculations to send to it.
+**xCORE 2.4.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
 
@@ -163,13 +175,15 @@ Java 28 is required. The automated checks load Fast Rendering. A full campaign w
 It stores nothing in saves.
 
 **Do battles play out the same?**
-Not exactly. Ships decide at the same time instead of one after another. The AI itself is unchanged.
+Ships can make decisions concurrently. In crowded battles, fighters and carriers can also take longer to retry an unsuccessful target search.
 
 **What if something goes wrong?**
 If one AI step fails, xCORE skips it. If that keeps happening, it switches itself off and the game carries on with its normal AI until you restart. Look for `xCORE` in `starsector-core/starsector.log`. On a game version it does not know, it is meant to stay off and say so.
 
 **Does it run on Linux and Mac?**
-Nothing in it is made for Windows only, but it has only been tested there.
+Testing has been on Windows. On Linux the optional CUDA backend looks for the NVIDIA driver library `libcuda.so.1`. If the library is missing, xCORE falls back to CPU processing before launching a GPU kernel. OpenCL is not supported.
+
+To skip the driver check entirely, turn off **GPU → Use CUDA** in the xCORE LunaLib menu and restart. Without LunaLib, set `"xcoreCuda": false` in `data/config/settings.json`. CPU threading remains available. If errors persist, include the exact error and nearby `XCORE CUDA` lines from the launcher output in a report.
 
 ## More
 

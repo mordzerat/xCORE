@@ -41,6 +41,7 @@ public final class AiPass {
         int processors = Agent.processors;
         fixed = threads < 0 ? 0 : threads == 0 ? processors : Math.min(threads, processors);
         tuner = new Tuner(processors);
+        crowded = false;
         if (fixed == 1 || processors < 2) { status("off: this computer has one processor"); return; }
         workers = new Worker[computeThreads() - 1];
         ticket = new AtomicIntegerArray(workers.length);
@@ -113,6 +114,7 @@ public final class AiPass {
     static volatile int pass;
 
     static long start, wall;
+    static boolean crowded;
     static int count, passes, used;
 
     /** Called where the engine would call ai.advance(dt). */
@@ -161,6 +163,15 @@ public final class AiPass {
         count = 0;
         groups.removeIf(t -> ((Group)t).mainOnly);
         boolean large = groups.size() >= 16;
+        // Hysteresis keeps reinforcements and fighter losses from continually restarting the tuner.
+        boolean heavy = groups.size() >= (crowded ? 96 : 128);
+        if (heavy != crowded) {
+            crowded = heavy;
+            if (fixed == 0) {
+                tuner = new Tuner(Agent.processors, heavy);
+                status("on: " + tuner.chosen + " threads, measuring " + (heavy ? "large fleet" : "normal fleet"));
+            }
+        }
         int threads = fixed > 0 ? fixed : large ? tuner.threads() : tuner.chosen;
         int helpers = version == 0 ? 0 : Math.min(threads, groups.size()) - 1;
         CombatEngineAPI now = com.fs.starfarer.api.Global.getCombatEngine();
@@ -205,6 +216,8 @@ public final class AiPass {
     /** Called when the game ends a battle. Its ships would otherwise stay in memory until the next one. */
     public static void battleOver() {
         if (View.running) return;
+        RemovalIndex.end();
+        CombatCache.clear();
         forget();
         groups.clear(); byLeader.clear(); order.ai.clear(); owners.clear();
         count = 0;
@@ -242,6 +255,7 @@ public final class AiPass {
                 Thread.onSpinWait();
             }
             View.running = false;
+            CombatCache.clear();
         }
         if (failure != null) problem();
         return active;

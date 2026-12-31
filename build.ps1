@@ -50,7 +50,7 @@ function Build([string]$Part, [string]$Classpath, [string]$Jar, [string]$Manifes
     } else { & "$Jdk\bin\jar.exe" --create --file $target -C "$work\$Part" . }
     if ($LASTEXITCODE) { throw "JAR creation of $Part failed" }
 }
-Build agent $core 'agent\xCORE-agent.jar' "Agent-Class: xcore.agent.Agent`nCan-Retransform-Classes: true"
+Build agent $core 'agent\xCORE-agent.jar' "Agent-Class: xcore.agent.Agent`nPremain-Class: xcore.agent.Compatibility`nCan-Retransform-Classes: true"
 Build plugin "$core;$PSScriptRoot\agent\xCORE-agent.jar;$LunaLib" $meta.jars[0]
 Build patcher $asm 'agent\lib\patcher.jar'
 
@@ -70,6 +70,8 @@ if ($Test -or $Package) {
     if ($LASTEXITCODE) { throw 'JobQueueTest failed' }
     & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin;$core" xcore.JobsLifecycleTest
     if ($LASTEXITCODE) { throw 'JobsLifecycleTest failed' }
+    & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin;$core;$lunaClasspath" xcore.LunaConfigTest standalone
+    if ($LASTEXITCODE) { throw 'Standalone LunaConfigTest failed' }
     foreach ($count in 1,12) {
         & "$Jdk\bin\java.exe" -ea "-XX:ActiveProcessorCount=$count" -classpath "$work\tests;$plugin;$core;$lunaClasspath" xcore.LunaConfigTest
         if ($LASTEXITCODE) { throw 'LunaConfigTest failed' }
@@ -91,7 +93,7 @@ if ($Test -or $Package) {
             if ($LASTEXITCODE) { throw "GPU profile launch $run failed" }
         }
     }
-    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','PatchTest','SharedDataTest','CampaignTest')
+    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','CombatCacheTest','PatchTest','SharedDataTest','CampaignTest')
     if ($TestMods) { $suite += 'ModTest' }
     foreach ($testName in $suite) {
         $useRenderer = $FastRendering -and $testName -in 'PatchTest','SharedDataTest','CampaignTest','ModTest'
@@ -100,6 +102,8 @@ if ($Test -or $Package) {
             $extra = @('-Dlog4j.defaultInitOverride=true', '-javaagent:fr.jar', '--enable-native-access=ALL-UNNAMED')
             # Fast Rendering reads starfarer_obf.jar relative to the working directory.
             Push-Location -LiteralPath $coreDir
+        } elseif ($testName -in 'PatchTest','SharedDataTest','CampaignTest','ModTest') {
+            $extra = @("-javaagent:$agent", '--enable-native-access=ALL-UNNAMED')
         }
         try {
             $counts = if ($testName -eq 'CampaignTest') { 0,1,2,16,24 } elseif ($testName -eq 'SharedDataTest') { 0,1,2 } elseif ($testName -eq 'ModTest') { 0,2 } else { 0 }
