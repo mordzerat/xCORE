@@ -64,7 +64,6 @@ if ($Test -or $Package) {
     $rangeMods = @(Get-ChildItem -Path "$Game\mods\*\jars\*.jar" -File |
         Where-Object { $_.Name -in 'NSP.jar','SWP.jar','Underworld.jar' })
     $tests = @(Get-ChildItem "$PSScriptRoot\tests" -Recurse -Filter *.java)
-    $tests += Get-ChildItem "$PSScriptRoot\data\missions" -Recurse -Filter MissionDefinition.java
     & "$Jdk\bin\javac.exe" --release 28 -proc:none -encoding UTF-8 -classpath "$testClasspath;$lunaClasspath" -d "$work\tests" $tests.FullName
     if ($LASTEXITCODE) { throw 'Test compilation failed' }
     & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin" xcore.JobQueueTest

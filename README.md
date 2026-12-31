@@ -38,7 +38,7 @@ Thanks to [Oddisz (@andrzejsokolowski)](https://github.com/andrzejsokolowski) fo
 
 Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28**. Older Java runtimes cannot load this build. Fast Rendering, LunaLib and LazyLib are optional.
 
-1. With Starsector closed, extract the xCORE package into the game's `mods` folder. For the current preview, [download the main branch](https://github.com/mordzerat/xCORE/archive/refs/heads/main.zip) and rename the extracted `xCORE-main` folder to `xCORE`. The compiled JARs are included. Check that `mods/xCORE/mod_info.json` exists.
+1. Close Starsector. [Download the xCORE install ZIP](https://github.com/mordzerat/xCORE/releases/download/v2.4.0-rc.1/xCORE-2.4.0-rc.1.zip) and extract it into the game's `mods` folder. Check for `mods/xCORE/mod_info.json` and `mods/xCORE/jars/xCORE.jar`. The JAR includes all five carrier missions. If upgrading from an earlier benchmark preview, move the previous folder outside `mods` first and keep your profiles.
 2. With Fast Rendering, keep its normal launch options. Without FR on the stock RC10 game JAR, add `-javaagent:../mods/xCORE/agent/xCORE-agent.jar` to the JVM options when launching from `starsector-core`. This optional startup step normalizes invalid RC10 field and method names in memory before Java 28 loads them. Remove the option before deleting the mod or switching to FR.
 3. Enable **xCORE** in the launcher and start the game.
 
