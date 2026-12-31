@@ -27,6 +27,7 @@ public class XCorePlugin extends BaseModPlugin {
         @Override public boolean isDone() { return false; }
         @Override public boolean runWhilePaused() { return true; }
         @Override public void advance(float amount) {
+            XCoreSettings.updateMenu();
             String state = System.getProperty("xcore.cuda.status", "");
             if (!cuda.equals(state)) {
                 cuda = state;
@@ -42,18 +43,10 @@ public class XCorePlugin extends BaseModPlugin {
     static void start() {
         if (System.getProperty("xcore.status") != null) return;
         try {
-            int threads = Global.getSettings().getInt("xcoreThreads");
-            int limit = Global.getSettings().getInt("xcoreThreadLimit");
-            int cuda = Global.getSettings().getBoolean("xcoreCuda") ? 1 : 0;
-            int combatCuda = Global.getSettings().getInt("xcoreCombatCudaThreshold");
-            int adaptive = Global.getSettings().getBoolean("xcoreAdaptiveCuda") ? 1 : 0;
-            int campaign = "0.98.5a-RC10".equals(Global.getSettings().getGameVersion())
-                    ? Global.getSettings().getInt("xcoreCampaignThreads") : 1;
+            String options = XCoreSettings.current().agentOptions(Global.getSettings().getGameVersion());
             String jar = Global.getSettings().getModManager().getModSpec("xcore").getPath() + "/agent/xCORE-agent.jar";
             Object reply = ManagementFactory.getPlatformMBeanServer().invoke(new ObjectName("com.sun.management:type=DiagnosticCommand"), "jvmtiAgentLoad",
-                new Object[]{new String[]{"\"" + jar.replace('\\', '/') + "=threads=" + threads + ",campaign=" + campaign
-                    + ",limit=" + limit + ",cuda=" + cuda + ",combatCuda=" + combatCuda
-                    + ",adaptive=" + adaptive + "\""}}, new String[]{String[].class.getName()});
+                new Object[]{new String[]{"\"" + jar.replace('\\', '/') + "=" + options + "\""}}, new String[]{String[].class.getName()});
             if (System.getProperty("xcore.status") == null) System.setProperty("xcore.status", "off: Java refused to load it (" + String.valueOf(reply).trim() + ")");
         } catch (Throwable t) {
             Global.getLogger(XCorePlugin.class).error("xCORE could not start", t);

@@ -5,7 +5,8 @@ param(
     [switch]$Package,
     [switch]$TestCuda,
     [switch]$TestMods,
-    [switch]$FastRendering
+    [switch]$FastRendering,
+    [string]$LunaLib
 )
 $ErrorActionPreference = 'Stop'
 if ($TestCuda -or $TestMods) { $Test = $true }
@@ -24,6 +25,10 @@ if ($compiler -notmatch '^javac (\d+)' -or [int]$Matches[1] -lt 28) {
     throw 'xCORE requires JDK 28 or newer.'
 }
 $coreDir = Join-Path $Game 'starsector-core'
+if (!$LunaLib) { $LunaLib = Join-Path $Game 'mods\LunaLib\jars\LunaLib.jar' }
+if (!(Test-Path -LiteralPath $LunaLib -PathType Leaf)) {
+    throw 'Pass -LunaLib pointing to LunaLib.jar (2.1.0) for compilation. Players can run xCORE without LunaLib.'
+}
 if ($FastRendering -and ($Test -or $Package) -and -not (Test-Path -LiteralPath "$coreDir\fr.jar" -PathType Leaf)) {
     throw '-FastRendering requires an installed starsector-core\fr.jar.'
 }
@@ -46,7 +51,7 @@ function Build([string]$Part, [string]$Classpath, [string]$Jar, [string]$Manifes
     if ($LASTEXITCODE) { throw "JAR creation of $Part failed" }
 }
 Build agent $core 'agent\xCORE-agent.jar' "Agent-Class: xcore.agent.Agent`nCan-Retransform-Classes: true"
-Build plugin "$core;$PSScriptRoot\agent\xCORE-agent.jar" $meta.jars[0]
+Build plugin "$core;$PSScriptRoot\agent\xCORE-agent.jar;$LunaLib" $meta.jars[0]
 Build patcher $asm 'agent\lib\patcher.jar'
 
 if ($Test -or $Package) {
@@ -54,15 +59,21 @@ if ($Test -or $Package) {
     $agent = "$PSScriptRoot\agent\xCORE-agent.jar"
     $testClasspath = "$plugin;$agent;$core"
     $lazy = Join-Path $Game 'mods\LazyLib\jars\LazyLib.jar'
+    $kotlin = Join-Path $Game 'mods\LazyLib\jars\internal\Kotlin-Runtime.jar'
+    $lunaClasspath = "$LunaLib;$lazy;$kotlin"
     $rangeMods = @(Get-ChildItem -Path "$Game\mods\*\jars\*.jar" -File |
         Where-Object { $_.Name -in 'NSP.jar','SWP.jar','Underworld.jar' })
     $tests = Get-ChildItem "$PSScriptRoot\tests" -Recurse -Filter *.java
-    & "$Jdk\bin\javac.exe" --release 28 -proc:none -encoding UTF-8 -classpath $testClasspath -d "$work\tests" $tests.FullName
+    & "$Jdk\bin\javac.exe" --release 28 -proc:none -encoding UTF-8 -classpath "$testClasspath;$lunaClasspath" -d "$work\tests" $tests.FullName
     if ($LASTEXITCODE) { throw 'Test compilation failed' }
     & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin" xcore.JobQueueTest
     if ($LASTEXITCODE) { throw 'JobQueueTest failed' }
     & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin;$core" xcore.JobsLifecycleTest
     if ($LASTEXITCODE) { throw 'JobsLifecycleTest failed' }
+    foreach ($count in 1,12) {
+        & "$Jdk\bin\java.exe" -ea "-XX:ActiveProcessorCount=$count" -classpath "$work\tests;$plugin;$core;$lunaClasspath" xcore.LunaConfigTest
+        if ($LASTEXITCODE) { throw 'LunaConfigTest failed' }
+    }
     # The game's obfuscated classes only load without bytecode verification, which is how the game starts too.
     $options = @('-ea', '-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationLocal', '-XX:-BytecodeVerificationRemote',
         '-Djava.awt.headless=true', "-Djava.library.path=$coreDir\native\windows")

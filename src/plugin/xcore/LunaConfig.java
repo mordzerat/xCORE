@@ -1,0 +1,118 @@
+package xcore;
+
+import lunalib.lunaSettings.LunaSettings;
+import lunalib.lunaSettings.LunaSettingsListener;
+import static lunalib.lunaSettings.LunaSettings.SettingsCreator.*;
+
+/** Only linked when LunaLib is enabled. LunaSettings fills missing fields from the player's JSON settings. */
+final class LunaConfig {
+    private static final String MOD = "xcore";
+    private static final String JOBS = "Background jobs";
+
+    static XCoreSettings load(XCoreSettings defaults) {
+        int processors = Runtime.getRuntime().availableProcessors();
+        int half = Math.max(2, Math.ceilDiv(processors, 2));
+        for (String tab : new String[]{"CPU", "GPU", JOBS}) {
+            addText(MOD, "xcoreRestart" + tab.replace(" ", ""), "[Restart Starsector] to apply changes on this tab.", tab);
+        }
+
+        int threads = defaults.threads();
+        addRadio(MOD, "xcoreThreadMode", "Combat AI",
+                "[Adaptive] starts at half the CPU budget and tunes during battle. [Off] disables all of xCORE, including jobs and CUDA.",
+                switch (threads) { case -1 -> "Adaptive"; case 0 -> "All available"; case 1 -> "Off"; default -> "Fixed"; },
+                "Adaptive,All available,Fixed,Off", "CPU");
+        number("xcoreThreads", "Fixed combat threads", "Used only in [Fixed] mode. Counts include the game thread.",
+                threads >= 2 ? threads : half, 2, processors, "CPU");
+        addBoolean(MOD, "xcoreLimitEnabled", "Limit total CPU threads",
+                "Without a limit, xCORE can use all " + processors + " logical processors reported by Java.", defaults.limit() > 0, "CPU");
+        number("xcoreThreadLimit", "Total thread limit",
+                "Used only when the limit is enabled. Includes the game thread, workers and jobs. A limit of one disables xCORE.",
+                defaults.limit() > 0 ? defaults.limit() : processors, 1, processors, "CPU");
+        int campaign = defaults.campaign();
+        addRadio(MOD, "xcoreCampaignMode", "Campaign calculations",
+                "[Inherit] follows the combat limit. With adaptive combat AI the full CPU budget is available. [Off] disables campaign patches.",
+                campaign == 0 ? "Inherit" : campaign == 1 ? "Off" : "Fixed", "Inherit,Fixed,Off", "CPU");
+        number("xcoreCampaignThreads", "Fixed campaign threads", "Used only in [Fixed] mode, within the total CPU budget.",
+                campaign >= 2 ? campaign : Math.max(2, processors), 2, processors, "CPU");
+
+        addBoolean(MOD, "xcoreCuda", "Use CUDA",
+                "Run supported calculations on an NVIDIA GPU. The CPU takes over when CUDA is unavailable.", defaults.cuda(), "GPU");
+        addBoolean(MOD, "xcoreAdaptiveCuda", "Adaptive GPU routing",
+                "Learn which batches run faster on the GPU. Disable to use fixed thresholds.", defaults.adaptiveCuda(), "GPU");
+        int threshold = defaults.combatCuda();
+        addRadio(MOD, "xcoreCombatCudaMode", "Combat GPU threshold",
+                "[Follow routing] uses the routing setting above. [Classic] requires 2,048 grid objects or 4,096 range candidates.",
+                threshold < 0 ? "Follow routing" : threshold == 0 ? "Classic" : "Custom", "Follow routing,Classic,Custom", "GPU");
+        number("xcoreCombatCudaThreshold", "Custom minimum batch size",
+                "Used only in [Custom] mode for combat grids and range searches. Smaller batches stay on the CPU.",
+                threshold > 0 ? threshold : 4096, 1, 65536, "GPU");
+
+        int jobs = defaults.jobThreads();
+        addRadio(MOD, "xcoreJobMode", "Background jobs",
+                "[Automatic] shares spare CPU capacity with other mods. One thread stays available for the game.",
+                jobs < 0 ? "Off" : jobs == 0 ? "Automatic" : "Limited", "Automatic,Limited,Off", JOBS);
+        number("xcoreJobThreads", "Worker limit", "Used only in [Limited] mode. The total CPU budget still applies.",
+                jobs > 0 ? jobs : Math.clamp(processors - 1, 1, 64), 1, 64, JOBS);
+        addBoolean(MOD, "xcoreCombatJobs", "Allow jobs in combat",
+                "Allow one background worker during battles when jobs are enabled.", defaults.combatJobs(), JOBS);
+        boolean status = defaults.showStatus().getAsBoolean();
+        addBoolean(MOD, "xcoreShowStatus", "Show combat status",
+                "Show the active thread count or why xCORE is off. Applies when you save these settings.", status, "Interface");
+        refresh(MOD);
+
+        var settings = new XCoreSettings(
+                switch (LunaSettings.getString(MOD, "xcoreThreadMode")) {
+                    case "Adaptive" -> -1;
+                    case "All available" -> 0;
+                    case "Off" -> 1;
+                    case "Fixed" -> number("xcoreThreads", 2, threads);
+                    case null, default -> threads;
+                },
+                flag("xcoreLimitEnabled", defaults.limit() > 0) ? number("xcoreThreadLimit", 1, defaults.limit()) : 0,
+                switch (LunaSettings.getString(MOD, "xcoreCampaignMode")) {
+                    case "Inherit" -> 0;
+                    case "Off" -> 1;
+                    case "Fixed" -> number("xcoreCampaignThreads", 2, campaign);
+                    case null, default -> campaign;
+                },
+                flag("xcoreCuda", defaults.cuda()), flag("xcoreAdaptiveCuda", defaults.adaptiveCuda()),
+                switch (LunaSettings.getString(MOD, "xcoreCombatCudaMode")) {
+                    case "Follow routing" -> -1;
+                    case "Classic" -> 0;
+                    case "Custom" -> number("xcoreCombatCudaThreshold", 1, threshold);
+                    case null, default -> threshold;
+                },
+                switch (LunaSettings.getString(MOD, "xcoreJobMode")) {
+                    case "Automatic" -> 0;
+                    case "Off" -> -1;
+                    case "Limited" -> number("xcoreJobThreads", 1, jobs);
+                    case null, default -> jobs;
+                },
+                flag("xcoreCombatJobs", defaults.combatJobs()), () -> flag("xcoreShowStatus", status));
+        if (!LunaSettings.hasSettingsListenerOfClass(StatusListener.class)) {
+            LunaSettings.addSettingsListener(new StatusListener(status));
+        }
+        return settings;
+    }
+
+    private static void number(String id, String name, String help, int value, int min, int max, String tab) {
+        // LunaLib sliders need a nonzero range. Preserve larger limits imported from settings.json.
+        addInt(MOD, id, name, help, value, min, Math.max(value, Math.max(min + 1, max)), tab);
+    }
+
+    private static int number(String id, int min, int fallback) {
+        Integer value = LunaSettings.getInt(MOD, id);
+        return value == null || value < min ? fallback : value;
+    }
+
+    private static boolean flag(String id, boolean fallback) {
+        Boolean value = LunaSettings.getBoolean(MOD, id);
+        return value == null ? fallback : value;
+    }
+
+    private record StatusListener(boolean fallback) implements LunaSettingsListener {
+        @Override public void settingsChanged(String modID) {
+            if (MOD.equals(modID)) XCoreStatus.setEnabled(flag("xcoreShowStatus", fallback));
+        }
+    }
+}

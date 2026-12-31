@@ -63,6 +63,10 @@ public class CampaignTest {
             case "getBoolean" -> false;
             case "getInt" -> a[0].toString().startsWith("xcore") ? 0 : 1;
             case "getGameVersion" -> "0.98.5a-RC10";
+            case "getModManager" -> stub(com.fs.starfarer.api.ModManagerAPI.class, (manager, method, args) -> {
+                assert method.getName().equals("isModEnabled") && args[0].equals("lunalib");
+                return false;
+            });
             case "getCurrentState" -> com.fs.starfarer.api.GameState.CAMPAIGN;
             default -> throw new AssertionError(m);
         }));

@@ -6,6 +6,8 @@ To send a change, read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
 
 Use PowerShell 7 on Windows. Set `STARSECTOR_HOME` to the Starsector 0.98.5a-RC10 folder containing `starsector-core` and `JAVA_HOME` to the JDK folder containing `bin`. Pass `-Game` or `-Jdk` to override either path for one build. Use JDK 28. The build produces Java 28 class files.
 
+The plugin compiles against LunaLib 2.1.0 in `mods/LunaLib/jars/LunaLib.jar`. Use `-LunaLib` to point to another copy. The integration tests use LazyLib 3.0 and its Kotlin runtime in `mods/LazyLib/jars/`. Neither library is bundled or required to play.
+
 Run from the repository root.
 
 ```powershell
@@ -13,7 +15,11 @@ Run from the repository root.
 ./build.ps1 -Test -FastRendering -Package
 ```
 
-Both commands replace the three built JARs in this checkout. `JobQueueTest` and `JobsLifecycleTest` run with normal bytecode verification. Only `JobQueueTest` runs without the game JARs. `-Package` also writes the installable ZIP and its checksum to `release/`.
+Both commands replace the three built JARs in this checkout. `JobQueueTest`, `JobsLifecycleTest` and `LunaConfigTest` run with normal bytecode verification. Only `JobQueueTest` runs without the game JARs. `-Package` also writes the installable ZIP and its checksum to `release/`.
+
+`JobsLifecycleTest` runs without LunaLib or LazyLib. `LunaConfigTest` loads both libraries against an in-memory common folder and checks both load orders, imported values, saved overrides, restart behavior and live status messages. `LunaConfig` registers the fields through `SettingsCreator` so existing JSON values supply the defaults. Only the status toggle is read again after startup.
+
+`LunaMenu` reads the active xCORE panel in LunaLib 2.1.0 to dim and disable inactive controls. It uses unsaved edits from other tabs and the visible controls without changing the startup configuration. If the panel API changes, xCORE logs a warning and skips dimming.
 
 Fast Rendering handles RC10's obfuscated field names on Java 28. The engine tests use the installed `starsector-core/fr.jar`. Add `-TestCuda` on a CUDA machine to compare device output with Java and exercise the combined CPU and GPU path.
 

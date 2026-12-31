@@ -107,12 +107,13 @@ public final class XCoreJobs {
         if (jobs == null) {
             // The jobs API only uses public game interfaces. It needs no combat patches.
             if (!"0.98.5a-RC10".equals(Global.getSettings().getGameVersion())) return;
-            int threads = Integer.getInteger("xcore.threads", Global.getSettings().getInt("xcoreThreads"));
-            int limit = Global.getSettings().getInt("xcoreThreadLimit");
+            var settings = XCoreSettings.current();
+            int threads = Integer.getInteger("xcore.threads", settings.threads());
+            int limit = settings.limit();
             int processors = Runtime.getRuntime().availableProcessors();
             campaignThreads = workerLimit(limit > 0 ? Math.min(processors, limit) : processors, threads,
-                    Global.getSettings().getInt("xcoreJobThreads"));
-            combatJobs = Global.getSettings().getBoolean("xcoreCombatJobs");
+                    settings.jobThreads());
+            combatJobs = settings.combatJobs();
             if (campaignThreads == 0) return;
             jobs = new JobQueue(campaignThreads, (modId, error) ->
                     Global.getLogger(XCoreJobs.class).warn("xCORE job callback failed for " + modId, error), workerSlots());

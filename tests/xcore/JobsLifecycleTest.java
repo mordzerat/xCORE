@@ -3,6 +3,7 @@ package xcore;
 import com.fs.starfarer.api.EveryFrameScript;
 import com.fs.starfarer.api.GameState;
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.ModManagerAPI;
 import com.fs.starfarer.api.SettingsAPI;
 import com.fs.starfarer.api.campaign.SectorAPI;
 import com.fs.starfarer.api.combat.CombatEngineAPI;
@@ -34,7 +35,12 @@ public class JobsLifecycleTest {
 
     public static void main(String[] args) throws InterruptedException {
         System.setProperty("xcore.status", "test: agent already loaded");
+        var mods = stub(ModManagerAPI.class, (proxy, method, values) -> {
+            assert method.getName().equals("isModEnabled") && values[0].equals("lunalib");
+            return false;
+        });
         Global.setSettings(stub(SettingsAPI.class, (proxy, method, values) -> switch (method.getName()) {
+            case "getModManager" -> mods;
             case "getCurrentState" -> state;
             case "getGameVersion" -> "0.98.5a-RC10";
             case "getInt" -> 0;
@@ -51,6 +57,9 @@ public class JobsLifecycleTest {
         }));
 
         XCorePlugin plugin = new XCorePlugin();
+        var settings = XCoreSettings.current();
+        assert settings.agentOptions("0.98.5a-RC10").equals("threads=0,campaign=0,limit=0,cuda=1,combatCuda=0,adaptive=1");
+        assert settings.combatJobs() && settings.showStatus().getAsBoolean();
         assert XCoreJobs.apiVersion() == 1;
         assert XCoreJobs.trySubmit("early", () -> 0, n -> {}, e -> {}).isEmpty();
         state = GameState.CAMPAIGN;

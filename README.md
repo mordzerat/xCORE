@@ -1,10 +1,14 @@
 # xCORE
 
-**xCORE 2.2.6** · **Starsector 0.98.5a-RC10** · **Java 28**
+**xCORE 2.3.0** · **Starsector 0.98.5a-RC10** · **Java 28**
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion.
 
-[Install](#install) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+[Install](#install) · [Settings](#settings) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+
+## Changes in 2.3.0
+
+All nine xCORE settings are available in the optional [LunaLib menu](#settings). The combat status toggle takes effect when saved. Restart Starsector to apply performance changes.
 
 ## Changes in 2.2.6
 
@@ -27,7 +31,24 @@ Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28*
 1. With Starsector closed, extract the ZIP into the game's `mods` folder. Check that `mods/xCORE/mod_info.json` exists.
 2. Enable **xCORE** in the launcher and start the game.
 
-When upgrading, keep `xCORE/profiles/` and back up your settings. If your mod manager replaces the entire folder, copy `profiles/` back after installing. Reapply custom settings to the new settings file. Keep a backup of your `saves` folder.
+When upgrading, keep `xCORE/profiles/` and back up your settings. If your mod manager replaces the entire folder, copy `profiles/` back after installing. Reapply custom JSON values before the first launch with LunaLib. Keep a backup of your `saves` folder.
+
+## Settings
+
+With [LunaLib](https://github.com/Lukas22041/LunaLib/releases) and its dependency [LazyLib](https://github.com/LazyWizard/lazylib/releases) enabled, press **F2** in the campaign or open **Mod Settings** during character creation. Select **xCORE**.
+
+| Tab | Controls | Applies |
+| --- | --- | --- |
+| CPU | Combat AI mode, total thread limit and campaign threads | After restart |
+| GPU | CUDA, adaptive routing and combat batch size | After restart |
+| Background jobs | Worker limit and jobs during combat | After restart |
+| Interface | Combat status messages | On save |
+
+Inactive settings are dimmed and keep their values. For example, choose **Custom** under **Combat GPU threshold** to edit the minimum batch size. Switching back to **Follow routing** dims that field again.
+
+Leave **Adaptive** selected to start combat AI at half the available CPU budget. Select **Fixed** to use a specific thread count. Choosing **Off** under Combat AI disables all of xCORE.
+
+LunaLib starts with your values from `mods/xCORE/data/config/settings.json`. It stores your choices separately in `saves/common/LunaSettings/xcore.json.data` across campaigns and mod updates. **Reset** in the menu restores the current JSON defaults when you save. Without LunaLib, xCORE reads the JSON file directly.
 
 ## Recommended with xCORE
 
@@ -78,7 +99,7 @@ These hooks load automatically for recognized builds. They require no changes to
 
 By default, combat AI starts with half the logical processors Java reports, rounded up. It measures different thread counts in large battles and adjusts as you play. A machine with 24 available threads starts with 12 and can use up to 24. Counts include the game thread. Smaller tasks use fewer threads. With only one processor the game keeps its original calculation paths.
 
-Edit `mods/xCORE/data/config/settings.json` and restart the game.
+Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/config/settings.json` and restart the game.
 
 | Setting | Default | Other choices |
 | --- | --- | --- |
@@ -92,7 +113,7 @@ Edit `mods/xCORE/data/config/settings.json` and restart the game.
 
 ## Background jobs for other mods
 
-**xCORE 2.2.6 includes Jobs API 1.** Players only need to install and enable xCORE. Each mod chooses which calculations to send to it.
+**xCORE 2.3.0 includes Jobs API 1.** Players only need to install and enable xCORE. Each mod chooses which calculations to send to it.
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
 
@@ -110,7 +131,7 @@ It also [calculates Atlas territory and biome borders](https://github.com/mordze
 
 ### Job settings
 
-Edit `mods/xCORE/data/config/settings.json` and restart the game.
+Use **Background jobs** in the [settings menu](#settings) or edit these JSON values without LunaLib. Restart the game after changing either setting.
 
 | Setting | What it controls |
 | --- | --- |
