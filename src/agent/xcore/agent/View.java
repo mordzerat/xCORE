@@ -9,7 +9,6 @@ import java.util.*;
  */
 public final class View {
     private static final int SIZE = 4096;
-    private static final ThreadLocal<View> CURRENT = ThreadLocal.withInitial(View::new);
     /** True while AIs run on several threads. Written before the threads are woken. */
     static boolean running;
     private static final boolean OFF = Boolean.getBoolean("xcore.noview"), DELAY = Boolean.getBoolean("xcore.delay"); // test aids
@@ -23,11 +22,13 @@ public final class View {
 
     /** Starts a turn. The AI's own state is always read live. */
     static void begin(Object ai, Object battle) {
-        View v = CURRENT.get();
-        if (v.battle != battle) { v.battle = battle; Arrays.fill(v.owner, null); Arrays.fill(v.kind, null); Arrays.fill(v.value, null); }
+        View v = Local.get().view;
+        if (v.battle != battle) { v.forget(); v.battle = battle; }
         v.self = ai;
         v.clear();
     }
+
+    void forget() { battle = self = null; raw = false; Arrays.fill(owner, null); Arrays.fill(kind, null); Arrays.fill(value, null); clear(); }
 
     private void clear() { now++; used = 0; }
 
@@ -51,7 +52,7 @@ public final class View {
     // ---- a ship's target, or an AI's current maneuver
     public static Object read(Object live, Object owner, Object kind) {
         if (!running) return live;
-        View v = CURRENT.get();
+        View v = Local.get().view;
         if (OFF || v.self == owner) { delay(); return live; }
         int i = v.find(owner, kind);
         if (v.stamp[i] == v.now) return v.value[i];
@@ -61,14 +62,14 @@ public final class View {
     }
     public static void wrote(Object value, Object owner, Object kind) {
         if (!running) return;
-        View v = CURRENT.get();
+        View v = Local.get().view;
         v.store(v.find(owner, kind), owner, kind, value, true);
     }
 
     // ---- AI flags. The caller holds the flags object's monitor, so "is it set" and its value are taken together.
     public static Object custom(Object live, ShipwideAIFlags flags, ShipwideAIFlags.AIFlags flag) {
         if (!running || OFF) return live;
-        View v = CURRENT.get();
+        View v = Local.get().view;
         if (v.raw) return live;
         int i = v.find(flags, flag);
         if (v.stamp[i] == v.now) return v.value[i];
@@ -80,7 +81,7 @@ public final class View {
     }
     public static boolean has(boolean live, ShipwideAIFlags flags, ShipwideAIFlags.AIFlags flag) {
         if (!running || OFF) return live;
-        View v = CURRENT.get();
+        View v = Local.get().view;
         if (v.raw) return live;
         int i = v.find(flags, flag);
         if (v.stamp[i] == v.now) return v.has[i];
@@ -93,7 +94,7 @@ public final class View {
     /** This AI changed a flag, so read it again next time. */
     public static void changed(ShipwideAIFlags flags, ShipwideAIFlags.AIFlags flag) {
         if (!running || OFF) return;
-        View v = CURRENT.get();
+        View v = Local.get().view;
         int i = v.find(flags, flag);
         if (v.stamp[i] != v.now) return;
         v.raw = true;
@@ -101,5 +102,5 @@ public final class View {
         v.value[i] = flags.getCustom(flag);
         v.raw = false;
     }
-    public static void expired() { if (running) CURRENT.get().clear(); }
+    public static void expired() { if (running) Local.get().view.clear(); }
 }

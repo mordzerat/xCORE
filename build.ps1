@@ -80,10 +80,10 @@ if ($Test -or $Package) {
             if ($LASTEXITCODE) { throw "GPU profile launch $run failed" }
         }
     }
-    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','PatchTest','CampaignTest')
+    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','PatchTest','SharedDataTest','CampaignTest')
     if ($TestMods) { $suite += 'ModTest' }
     foreach ($testName in $suite) {
-        $useRenderer = $FastRendering -and $testName -in 'PatchTest','CampaignTest','ModTest'
+        $useRenderer = $FastRendering -and $testName -in 'PatchTest','SharedDataTest','CampaignTest','ModTest'
         $extra = @()
         if ($useRenderer) {
             $extra = @('-Dlog4j.defaultInitOverride=true', '-javaagent:fr.jar', '--enable-native-access=ALL-UNNAMED')
@@ -91,7 +91,7 @@ if ($Test -or $Package) {
             Push-Location -LiteralPath $coreDir
         }
         try {
-            $counts = if ($testName -eq 'CampaignTest') { 0,1,2,16,24 } elseif ($testName -eq 'ModTest') { 0,2 } else { 0 }
+            $counts = if ($testName -eq 'CampaignTest') { 0,1,2,16,24 } elseif ($testName -eq 'SharedDataTest') { 0,1,2 } elseif ($testName -eq 'ModTest') { 0,2 } else { 0 }
             foreach ($count in $counts) {
                 $cpu = @()
                 if ($count -gt 0) { $cpu = @("-XX:ActiveProcessorCount=$count") }

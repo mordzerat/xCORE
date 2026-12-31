@@ -1,10 +1,18 @@
 # xCORE
 
-**xCORE 2.2.4** · **Starsector 0.98.5a-RC10** · **Java 28**
+**xCORE 2.2.5** · **Starsector 0.98.5a-RC10** · **Java 28**
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion.
 
 [Install](#install) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+
+## Changes in 2.2.5
+
+Thanks to [Oddisz (@andrzejsokolowski)](https://github.com/andrzejsokolowski) for the combat safety and thread tuning contributions in [#1](https://github.com/mordzerat/xCORE/pull/1) and [#2](https://github.com/mordzerat/xCORE/pull/2).
+
+- Combat AI can replace a missing worker, protects more shared data and releases battle references when combat ends.
+- Weapon range listeners run on the game thread. Weapons affected by them keep their normal targeting checks after ship AI has run.
+- Optional AI tuning retries uneven measurements and checks early choices sooner. A single-thread AI decision leaves independent CPU batches and CUDA available.
 
 ## Install
 
@@ -78,7 +86,7 @@ Edit `mods/xCORE/data/config/settings.json` and restart the game.
 
 ## Background jobs for other mods
 
-**xCORE 2.2.4 includes Jobs API 1.** Players only need to install and enable xCORE. Each mod chooses which calculations to send to it.
+**xCORE 2.2.5 includes Jobs API 1.** Players only need to install and enable xCORE. Each mod chooses which calculations to send to it.
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
 
@@ -119,7 +127,7 @@ Drawing comes on top of that. Small battles barely change.
 ## Questions
 
 **What stays on one core?**
-Movement, collision responses, damage, missile behavior, drawing, AI added by other mods, and ships whose ship system or phase cloak comes from a mod.
+Movement, collision responses, damage, missile behavior, drawing, AI added by mods, ships with modded systems, custom autofire plugins or weapon range listeners, and their wing or station groups.
 
 **Does it work with Fast Rendering, Mikohime's Java 28, AFAP, PatchLib and VRAM Optimizer?**
 Java 28 is required. The automated checks load Fast Rendering. A full campaign with all of these mods needs separate in-game testing.

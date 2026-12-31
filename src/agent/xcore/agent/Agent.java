@@ -22,11 +22,14 @@ public class Agent {
     }
 
     static void release(int n) { if (slots != null && n > 0) slots.release(n); }
-    static final String C = "com.fs.starfarer.combat.", API = "com.fs.starfarer.api.combat.", SCRATCH = C + "ai.N";
-    static final String[] TARGETS = {C + "CombatEngine", C + "tasks.CombatTaskManager", SCRATCH, API + "MutableStat",
+    static final String C = "com.fs.starfarer.combat.", API = "com.fs.starfarer.api.combat.";
+    static final Set<String> SCRATCH = Set.of(C + "ai.N", C + "ai.movement.maneuvers.C");
+    static final String[] TARGETS = {C + "CombatEngine", C + "tasks.CombatTaskManager", C + "ai.N", API + "MutableStat",
         API + "StatBonus", API + "ShipwideAIFlags", "com.fs.util.container.repo.ObjectRepository",
         "com.fs.starfarer.campaign.fleet.FleetMember", "com.fs.starfarer.loading.specs.HullVariantSpec", C + "ai.O00O", C + "E.G$o", C + "entities.Ship",
-        C + "ai.BasicShipAI", C + "ai.FighterAI", C + "ai.movement.maneuvers.oooO"};
+        C + "ai.BasicShipAI", C + "ai.FighterAI", C + "ai.movement.maneuvers.oooO", C + "ai.movement.maneuvers.C",
+        API + "listeners.CombatListenerUtil", "com.fs.starfarer.api.util.TimeoutTrackerMap", "com.fs.starfarer.api.impl.combat.MoteControlScript",
+        "com.fs.starfarer.api.impl.combat.threat.ConstructionSwarmSystemScript"};
 
     public static void agentmain(String args, Instrumentation inst) {
         if (System.getProperty("xcore.status") != null) return;
@@ -52,7 +55,7 @@ public class Agent {
         ClassLoader game = Agent.class.getClassLoader();
         List<Class<?>> classes = new ArrayList<>();
         for (String t : TARGETS) {
-            try { classes.add(Class.forName(t, t.equals(SCRATCH), game)); }
+            try { classes.add(Class.forName(t, SCRATCH.contains(t), game)); }
             catch (ClassNotFoundException e) { throw new IllegalStateException("this game version is not supported (" + t + ")"); }
         }
         // Loaded classes that share the AI's scratch data. Classes loaded later are patched as they load.
@@ -64,16 +67,17 @@ public class Agent {
         URL[] urls = {new File(dir, "lib/asm-9.1.jar").toURI().toURL(), new File(dir, "lib/asm-tree-9.1.jar").toURI().toURL(),
                       new File(dir, "lib/patcher.jar").toURI().toURL()};
         Map<String, Object> shared = new java.util.concurrent.ConcurrentHashMap<>();
+        shared.put("loader", classes.getFirst().getClassLoader());
+        shared.put("targets", Set.of(Arrays.stream(TARGETS).map(t -> t.replace('.', '/')).toArray(String[]::new)));
         // ASM lives in its own class loader so it cannot clash with other mods.
-        ClassFileTransformer patcher = (ClassFileTransformer) new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())
-            .loadClass("xcore.patch.Patcher").getConstructor(Map.class).newInstance(shared);
+        ClassFileTransformer patcher = transformer("Patcher", urls, shared);
         Class<?>[] all = classes.toArray(new Class<?>[0]);
         inst.addTransformer(patcher, true);
         boolean ok = false;
         try {
             inst.retransformClasses(all);                       // check only
             check(shared);
-            copyScratch((Map<?, ?>) shared.get("slots"), Class.forName(SCRATCH, true, game));
+            for (String s : SCRATCH) copyScratch((Map<?, ?>) shared.get("slots"), Class.forName(s, true, game));
             AiPass.search = search(Class.forName(C + "ai.O00O", false, game), (String) shared.get("search"));
             shared.put("apply", true);
             inst.retransformClasses(all);
@@ -85,6 +89,8 @@ public class Agent {
                 if (shared.containsKey("apply")) inst.retransformClasses(all);
             }
         }
+        AiPass.patches = shared;
+        AiPass.undo = () -> undoCombat(inst, patcher, shared);
         AiPass.enable(threads);
         int count = 0;
         try { count = Integer.parseInt(System.getProperty("xcore.campaign.threads", option(args, "campaign"))); }
@@ -116,6 +122,25 @@ public class Agent {
         System.setProperty("xcore.cuda.combat.threshold", Integer.toString(CombatBatch.cudaThreshold));
         try { CudaWork.start(option(args, "cuda").equals("1")); }
         catch (Throwable t) { System.err.println("XCORE CUDA unavailable: " + t); }
+    }
+
+    /** Stop just the AI transformer. Retransform in one operation so a failure cannot restore half the group. */
+    private static void undoCombat(Instrumentation inst, ClassFileTransformer patcher, Map<String, Object> shared) {
+        shared.put("rollback", true);
+        try {
+            Set<?> done = (Set<?>) shared.get("patched");
+            List<Class<?>> restore = new ArrayList<>();
+            for (Class<?> c : inst.getAllLoadedClasses()) {
+                if (c.getClassLoader() == shared.get("loader") && done.contains(c.getName().replace('.', '/'))) restore.add(c);
+            }
+            inst.retransformClasses(restore.toArray(Class<?>[]::new));
+            inst.removeTransformer(patcher);
+        } catch (Throwable t) {
+            // The old hooks may still run on the game thread. Keep future scratch access consistent with them.
+            shared.remove("rollback");
+            shared.put("rollbackError", t.toString());
+            System.err.println("XCORE combat AI rollback failed: " + t);
+        }
     }
 
     private static String option(String args, String name) {
@@ -191,10 +216,10 @@ public class Agent {
     static void copyScratch(Map<?, ?> slots, Class<?> c) throws Exception {
         for (Field f : c.getDeclaredFields()) {
             if (!Modifier.isStatic(f.getModifiers())) continue;
-            Integer slot = (Integer) slots.get(f.getName() + (f.getType() == float.class ? "F" : f.getType() == boolean.class ? "Z" : "?"));
+            Integer slot = (Integer) slots.get(c.getName().replace('.', '/') + "." + f.getName() + (f.getType() == float.class ? "F" : f.getType() == boolean.class ? "Z" : "?"));
             if (slot == null) continue;
             f.setAccessible(true);
-            if (f.getType() == float.class) AiPass.INITIAL.f[slot] = f.getFloat(null); else AiPass.INITIAL.z[slot] = f.getBoolean(null);
+            if (f.getType() == float.class) Local.INITIAL.f[slot] = f.getFloat(null); else Local.INITIAL.z[slot] = f.getBoolean(null);
         }
     }
 }

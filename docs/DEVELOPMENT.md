@@ -29,7 +29,13 @@ Fast Rendering handles RC10's obfuscated field names on Java 28. The engine test
 
 The game has already loaded its classes by then, so Java only allows changes inside method bodies. Combat and campaign transformations are separate groups. Each group checks its targets before applying changes and rolls back independently on failure. The class names it looks for are obfuscated and change between game versions.
 
-Ships are handed out one at a time, but a fighter wing or the parts of a station stay together and in order. AI from other mods, and ships with a ship system or phase cloak from a mod, run on the main thread afterwards.
+Ships run in groups. If any wing member or station module needs the game thread, the group stays there in its original order. Custom AI, modded systems, weapon range listeners and nonstandard autofire plugins all require the game thread.
+
+AI can inspect an opponent's weapons. Before a parallel pass the game thread snapshots range modifiers for each affected weapon. Clear these answers before serial AI runs. Leave targeting on the engine's original path for weapons with range listeners. A worker encountering a newly created weapon can request a live answer on the game thread. The game thread services requests between groups and while joining workers. An unsafe request under the combat lock, an exception or a 100 ms timeout takes the existing AI error path and keeps further AI in that battle serial. A failed snapshot falls back before dispatch. Never replay an AI that has already started.
+
+The combat transformer checks its loader and scratch field references. A late failure disables AI workers and restores combat AI classes in one operation. Queued work drains on the game thread and battle state is released even when the cleanup hook has been removed. Independent campaign and grid patches remain installed.
+
+Adaptive AI timing starts after 300 large passes. Each candidate gets 24 trials and needs 12 matching thread counts to qualify. If the median ratio of upper to lower quartile exceeds two, retry up to four times. Recheck after 900 passes for the first two choices, then after 3,000. Keep the current choice within 7% of the fastest. Numeric batches retain their own processor budget under the shared limit.
 
 ## Combat batches
 

@@ -2,7 +2,7 @@
   "id": "xcore",
   "name": "xCORE",
   "author": "mordzerat",
-  "version": "2.2.4",
+  "version": "2.2.5",
   "description": "Requires Java 28. Shares campaign, combat and mod calculations across CPU workers. Combat grids, range searches, large distance batches and AoTD internal trade can also use CUDA. No Prepatcher required.",
   "gameVersion": "0.98.5a-RC10",
   "utility": true,

@@ -14,28 +14,57 @@ public class Patcher implements ClassFileTransformer {
         STAT = API + "MutableStat", BONUS = API + "StatBonus", REPO = "com/fs/util/container/repo/ObjectRepository", FLAGS = API + "ShipwideAIFlags",
         MEMBER = "com/fs/starfarer/campaign/fleet/FleetMember", VARIANT = "com/fs/starfarer/loading/specs/HullVariantSpec",
         AIM = C + "ai/O00O", NEARBY = C + "E/G$o", SHIP = C + "entities/Ship", BASIC = C + "ai/BasicShipAI", FIGHTER = C + "ai/FighterAI",
+        APPROACH = C + "ai/movement/maneuvers/C", LISTENERS = API + "listeners/CombatListenerUtil", MOTES = "com/fs/starfarer/api/impl/combat/MoteControlScript",
+        TIMEOUTS = "com/fs/starfarer/api/util/TimeoutTrackerMap", SWARM = "com/fs/starfarer/api/impl/combat/threat/ConstructionSwarmSystemScript",
         SEQUENCE = C + "ai/movement/maneuvers/oooO", MANEUVER = C + "ai/movement/maneuvers/N";
-    /** Scratch field name and type to slot. The ship list must be slot 0, which AiPass clears every pass. */
+    /** Scratch field owner, name and type to slot. The ship list must be slot 0, which AiPass clears every pass. */
     final Map<String, Integer> slots = new HashMap<>();
     final Set<String> patched = java.util.concurrent.ConcurrentHashMap.newKeySet();
-    /** Shared with the agent: "apply" in, "error", "patched" and "slots" out. */
+    final Set<?> targets;
     final Map<String, Object> shared;
 
-    public Patcher(Map<String, Object> shared) { this.shared = shared; shared.put("slots", slots); shared.put("patched", patched); }
+    public Patcher(Map<String, Object> shared) {
+        this.shared = shared;
+        targets = (Set<?>) shared.get("targets");
+        shared.put("slots", slots);
+        shared.put("patched", patched);
+    }
+
+    // A field reference needs its owner's exact UTF-8 constant. Ignore unrelated classes before asking ASM to parse them.
+    static final byte[] AI_OWNER = SCRATCH.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    static final byte[] MANEUVER_OWNER = APPROACH.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+    static boolean references(byte[] b, byte[] owner) {
+        for (int i = 3; i <= b.length - owner.length; i++)
+            if (b[i - 1] == owner.length && b[i - 2] == 0 && b[i - 3] == 1 &&
+                    Arrays.equals(b, i, i + owner.length, owner, 0, owner.length)) return true;
+        return false;
+    }
 
     @Override public byte[] transform(ClassLoader l, String name, Class<?> c, ProtectionDomain d, byte[] b) {
-        if (name == null || !name.startsWith("com/fs/starfarer/") && !name.equals(REPO)) return null;
+        if (name == null || l != shared.get("loader") || shared.containsKey("rollback")) return null;
+        if (!targets.contains(name) && (!name.startsWith(C) || !references(b, AI_OWNER) && !references(b, MANEUVER_OWNER))) return null;
         try {
             ClassNode n = new ClassNode();
             new ClassReader(b).accept(n, 0);
             boolean changed = scratch(n), target = true;
             switch (name) {
-                case ENGINE -> { pass(n); expect(locked(n, m -> Set.of("addObject", "removeObject", "isShipAlive").contains(m.name)) == 3, "engine lists"); }
+                case ENGINE -> {
+                    pass(n);
+                    expect(locked(n, m -> Set.of("addObject", "removeObject", "isShipAlive").contains(m.name)) == 3, "engine lists");
+                    customData(n);
+                    end(n);
+                }
                 case TASKS -> expect(locked(n, m -> (m.access & (ACC_PUBLIC | ACC_STATIC)) == ACC_PUBLIC) > 10, "fleet orders");
                 case SCRATCH -> expect(locked(n, m -> m.desc.equals("(L" + C + "entities/Ship;)L" + FLAGS + ";")) == 1, "AI flag lookup");
                 // Lists are created on first use.
                 case REPO -> expect(guard(n, m -> m.name.equals("getList") && m.desc.equals("(Ljava/lang/Class;)Ljava/util/List;"), true) == 1, "object lists");
                 case AIM -> aim(n);
+                case APPROACH -> expect(changed, "maneuver scratch data");
+                case LISTENERS -> listeners(n);
+                case MOTES -> motes(n);
+                case TIMEOUTS -> expect(guard(n, m -> (m.access & (ACC_PUBLIC | ACC_STATIC)) == ACC_PUBLIC, true) == 9, "timed custom data");
+                // The first caller sets the initialized flag before it finishes building the shared list.
+                case SWARM -> expect(locked(n, m -> m.name.equals("init") && m.desc.equals("()V") && (m.access & ACC_STATIC) != 0) == 1, "swarm list");
                 case NEARBY -> nearby(n);
                 case SHIP -> ship(n);
                 case BASIC, FIGHTER -> expect(view(n, "getCurrentManeuver", MANEUVER, "maneuver") == 1, "current maneuver");
@@ -51,7 +80,7 @@ public class Patcher implements ClassFileTransformer {
             n.accept(w);
             byte[] out = w.toByteArray();
             patched.add(name);
-            return shared.containsKey("apply") ? out : null;
+            return shared.containsKey("apply") && !shared.containsKey("rollback") ? out : null;
         } catch (Throwable t) {
             shared.putIfAbsent("error", name.substring(name.lastIndexOf('/') + 1) + ": " + t.getMessage());
             return null;
@@ -89,8 +118,90 @@ public class Patcher implements ClassFileTransformer {
         fail("AI pass");
     }
 
+    /** Preserve the engine's map semantics, including nulls, and synchronize each individual operation. */
+    void customData(ClassNode n) {
+        String field = null;
+        for (MethodNode m : n.methods) if (m.name.equals("getCustomData") && m.desc.equals("()Ljava/util/Map;"))
+            for (AbstractInsnNode i : m.instructions) if (i instanceof FieldInsnNode f && f.getOpcode() == GETFIELD &&
+                    f.owner.equals(ENGINE) && f.desc.equals("Ljava/util/Map;")) field = f.name;
+        int k = 0;
+        for (MethodNode m : n.methods) for (AbstractInsnNode i : m.instructions.toArray())
+            if (i instanceof FieldInsnNode f && f.getOpcode() == PUTFIELD && f.owner.equals(ENGINE) && f.name.equals(field) && f.desc.equals("Ljava/util/Map;")) {
+                expect(real(f) instanceof MethodInsnNode init && init.owner.equals("java/util/HashMap") && init.name.equals("<init>"), "custom data map");
+                m.instructions.insertBefore(f, new MethodInsnNode(INVOKESTATIC, "java/util/Collections", "synchronizedMap", "(Ljava/util/Map;)Ljava/util/Map;", false));
+                k++;
+            }
+        expect(k == 2, "custom data initialization and reset");
+    }
+
+    /** Two callers can miss the same key. Return the winner of putIfAbsent without locking around ship or script code. */
+    void motes(ClassNode n) {
+        String data = MOTES + "$SharedMoteAIData";
+        String twoObjects = "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
+        int k = 0;
+        for (MethodNode m : n.methods) if (m.name.equals("getSharedData") && m.desc.equals("(L" + API + "ShipAPI;)L" + data + ";"))
+            for (AbstractInsnNode i : m.instructions.toArray()) {
+                if (!(i instanceof MethodInsnNode call) || !call.owner.equals("java/util/Map") ||
+                        !call.name.equals("put") || !call.desc.equals(twoObjects)) continue;
+                AbstractInsnNode pop = call.getNext();
+                if (!(real(call) instanceof VarInsnNode value) || value.getOpcode() != ALOAD || pop.getOpcode() != POP) fail("mote data assignment");
+                int local = ((VarInsnNode)real(call)).var;
+                call.name = "putIfAbsent";
+                InsnList useWinner = new InsnList();
+                useWinner.add(new VarInsnNode(ALOAD, local));
+                useWinner.add(new MethodInsnNode(INVOKESTATIC, "java/util/Objects", "requireNonNullElse", twoObjects, false));
+                useWinner.add(new TypeInsnNode(CHECKCAST, data));
+                useWinner.add(new VarInsnNode(ASTORE, local));
+                m.instructions.insert(call, useWinner);
+                m.instructions.remove(pop);
+                k++;
+            }
+        expect(k == 1, "shared mote data");
+    }
+
+    /** Global.setCombatEngine(null) ends the battle. */
+    void end(ClassNode n) {
+        int k = 0;
+        for (MethodNode m : n.methods) for (AbstractInsnNode i : m.instructions.toArray())
+            if (i instanceof MethodInsnNode c && c.owner.equals("com/fs/starfarer/api/Global") && c.name.equals("setCombatEngine") &&
+                    c.desc.equals("(L" + API + "CombatEngineAPI;)V") && real(c).getOpcode() == ACONST_NULL) {
+                m.instructions.insert(c, hook("battleOver", "()V"));
+                k++;
+            }
+        expect(k == 1, "end of battle");
+    }
+
+    /** A null snapshot leaves the original listener calls intact. */
+    void listeners(ClassNode n) {
+        List<String> kinds = List.of("getWeaponRangePercentMod", "getWeaponRangeMultMod", "getWeaponRangeFlatMod",
+            "getWeaponBaseRangePercentMod", "getWeaponBaseRangeMultMod", "getWeaponBaseRangeFlatMod");
+        String args = "(L" + API + "ShipAPI;L" + API + "WeaponAPI;";
+        int k = 0;
+        for (MethodNode m : n.methods) {
+            int kind = kinds.indexOf(m.name);
+            if (kind < 0 || (m.access & ACC_STATIC) == 0 || !m.desc.equals(args + ")F")) continue;
+            LabelNode ask = new LabelNode();
+            InsnList l = new InsnList();
+            l.add(new VarInsnNode(ALOAD, 0));
+            l.add(new VarInsnNode(ALOAD, 1));
+            l.add(new InsnNode(ICONST_0 + kind));
+            l.add(new MethodInsnNode(INVOKESTATIC, "xcore/agent/Ranges", "get", args + "I)[F", false));
+            l.add(new InsnNode(DUP));
+            l.add(new JumpInsnNode(IFNULL, ask));
+            l.add(new InsnNode(ICONST_0 + kind));
+            l.add(new InsnNode(FALOAD));
+            l.add(new InsnNode(FRETURN));
+            l.add(ask);
+            l.add(new FrameNode(F_SAME1, 0, null, 1, new Object[]{"[F"}));
+            l.add(new InsnNode(POP));
+            m.instructions.insert(l);
+            k++;
+        }
+        expect(k == kinds.size(), "weapon range listeners");
+    }
+
     synchronized int slot(FieldInsnNode f) {
-        String key = f.name + f.desc;
+        String key = f.owner + "." + f.name + f.desc;
         Integer s = slots.get(key);
         if (s == null) {
             s = (int) slots.keySet().stream().filter(k -> k.endsWith(f.desc)).count();
@@ -103,7 +214,7 @@ public class Patcher implements ClassFileTransformer {
     boolean scratch(ClassNode n) {
         boolean changed = false;
         for (MethodNode m : n.methods) for (AbstractInsnNode i : m.instructions.toArray()) {
-            if (!(i instanceof FieldInsnNode f) || !f.owner.equals(SCRATCH) || f.getOpcode() != GETSTATIC && f.getOpcode() != PUTSTATIC) continue;
+            if (!(i instanceof FieldInsnNode f) || !f.owner.equals(SCRATCH) && !f.owner.equals(APPROACH) || f.getOpcode() != GETSTATIC && f.getOpcode() != PUTSTATIC) continue;
             if (!Set.of("F", "Z", "Ljava/util/List;").contains(f.desc)) continue;
             boolean get = f.getOpcode() == GETSTATIC, list = f.desc.startsWith("L");
             String t = list ? "O" : f.desc, d = list ? "Ljava/lang/Object;" : f.desc;

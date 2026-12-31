@@ -5,8 +5,8 @@ import java.util.*;
 /** Result of one "what is near here" lookup: same objects in the same order as the LinkedHashSet it replaces, without its entry objects. */
 public final class NearbySet extends AbstractSet<Object> {
     /** Per-thread table. An entry counts only if its stamp matches, so nothing needs clearing between lookups. */
-    static final class Table { Object[] key = new Object[512]; int[] stamp = new int[512]; int now; NearbySet owner; }
-    static final ThreadLocal<Table> TABLE = ThreadLocal.withInitial(Table::new);
+    static final class Table { Object[] key = new Object[512]; int[] stamp = new int[512]; int now; NearbySet owner;
+        void forget() { Arrays.fill(key, null); owner = null; } }
     static final boolean CHECK = Boolean.getBoolean("xcore.checkgrid"); // test aid
     static final java.util.concurrent.atomic.AtomicLong checked = new java.util.concurrent.atomic.AtomicLong();
 
@@ -18,7 +18,7 @@ public final class NearbySet extends AbstractSet<Object> {
 
     @Override public boolean addAll(Collection<?> c) {
         if (plain != null) return plain.addAll(c);
-        Table t = TABLE.get();
+        Table t = Local.get().table;
         if (t.owner != this) { t.owner = this; renew(t); }
         int before = size;
         if (c instanceof ArrayList<?> l) for (int i = 0, n = l.size(); i < n; i++) put(t, l.get(i)); else for (Object o : c) put(t, o);
@@ -53,7 +53,7 @@ public final class NearbySet extends AbstractSet<Object> {
 
     @Override public Iterator<Object> iterator() {
         if (plain != null) return plain.iterator();
-        TABLE.get().owner = null;
+        Local.get().table.owner = null;
         if (CHECK) {
             if (!Arrays.equals(expected.toArray(), Arrays.copyOf(items, size))) System.err.println("XCORE lookup mismatch");
             if (checked.incrementAndGet() % 1000000 == 0) System.out.println("XCORE lookups checked " + checked);

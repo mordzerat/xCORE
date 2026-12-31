@@ -209,10 +209,32 @@ final class BattleTest {
             } finally { CombatBatch.cudaThreshold = 1; }
             for (int n : new int[]{0,1,2,3,127,511,512,2047,4095,N}) checkBatch(grid, n, cuda);
         }
-        CombatBatch.cudaThreshold = -1;
-        GpuRouter.enabled = true;
+        checkSerialAi(cuda);
+        Global.setCombatEngine(null);
+        System.out.println("Battle grid and range tests passed");
+    }
+
+    /** A serial AI timing decision must leave independent grid and range work eligible for CPU and CUDA. */
+    private void checkSerialAi(boolean cuda) throws Exception {
+        int fixed = AiPass.fixed, chosen = AiPass.tuner.chosen, threshold = CombatBatch.cudaThreshold;
+        boolean adaptive = GpuRouter.enabled;
         try {
-            assert grids().equals(cells);
+            AiPass.tuner.chosen = 1;
+            AiPass.fixed = 1;
+            assert AiPass.computeThreads() == 1;
+            assert CombatBatch.route(true, 320) == null && CombatBatch.route(false, 320) == null;
+            AiPass.fixed = 0;
+            assert AiPass.computeThreads() == Agent.processors && Agent.processors >= 2;
+            var slots = Agent.workerSlots();
+            int helpers = Agent.processors - 1;
+            for (boolean grid : new boolean[]{true, false}) {
+                if (!slots.tryAcquire(helpers, 1, java.util.concurrent.TimeUnit.SECONDS))
+                    throw new AssertionError("worker slots still in use");
+                try { checkBatch(grid, 320, false); } finally { slots.release(helpers); }
+                checkBatch(grid, 320, cuda);
+            }
+            CombatBatch.cudaThreshold = -1;
+            GpuRouter.enabled = true;
             for (int i = 0; i < 15; i++) {
                 var sample = new ArrayList<>(ships.subList(0, 320));
                 GridWork.layout(12, 16, 300);
@@ -222,13 +244,21 @@ final class BattleTest {
                 var around = RangeWork.around(sample, new Vector2f(), 100000);
                 for (Ship ship : sample) assert around.next() == ship;
                 assert !around.hasNext();
+                if (i == 0) for (boolean grid : new boolean[]{true, false}) {
+                    var probe = CombatBatch.route(grid, sample.size());
+                    assert cuda ? probe != null && probe.sample() && probe.gpu() : probe == null;
+                }
             }
+            assert grids().equals(cells);
             if (cuda) {
                 assert GpuRouter.summary().contains("GRID[256]") && GpuRouter.summary().contains("RANGE[256]");
             }
-        } finally { GpuRouter.enabled = false; }
-        Global.setCombatEngine(null);
-        System.out.println("Battle grid and range tests passed");
+        } finally {
+            GpuRouter.enabled = adaptive;
+            CombatBatch.cudaThreshold = threshold;
+            AiPass.fixed = fixed;
+            AiPass.tuner.chosen = chosen;
+        }
     }
 
     private static void checkBatch(boolean grid, int n, boolean cuda) throws Exception {

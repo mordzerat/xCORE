@@ -15,16 +15,12 @@ final class CombatBatch {
     // Null keeps the engine's own iterator for small CPU-only lists, avoiding the snapshot.
     static GpuRouter.Route route(boolean grid, int n) {
         GpuRouter.Route route = GpuRouter.CPU;
-        if (n >= minimum(grid) && threads() > 1) {
+        if (n >= minimum(grid) && AiPass.computeThreads() > 1) {
             if (cudaThreshold < 0 && GpuRouter.enabled)
                 route = (grid ? GpuRouter.GRID : GpuRouter.RANGE).route(n);
             else if (CudaWork.available()) route = GpuRouter.FIXED;
         }
         return n < CPU_MIN && route == GpuRouter.CPU ? null : route;
-    }
-
-    private static int threads() {
-        return AiPass.fixed > 0 ? AiPass.fixed : AiPass.tuner.chosen;
     }
 
     static int deviceCount(int n) {
@@ -44,7 +40,7 @@ final class CombatBatch {
         float[] in = input;
         int[] out = result;
         int width = grid ? 4 : 1;
-        int threads = threads();
+        int threads = AiPass.computeThreads();
         var pending = route.gpu() && threads > 1 ? CudaWork.submitCombat(grid, in, n, x, y, scale) : null;
         int prefix = pending == null ? n : n - deviceCount(n);
         CampaignWork.Range cpu = (from, to) -> calculate(grid, in, from, to, x, y, scale, out, width*from);

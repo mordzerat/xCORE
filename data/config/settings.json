@@ -1,6 +1,6 @@
 {
   # Threads including the game thread. 0 = all available at launch, 1 = off.
-  # Set a fixed total with 2 or higher. -1 opts into adaptive combat tuning.
+  # Set a fixed total with 2 or higher. -1 tunes combat AI independently of numeric CPU and CUDA work.
   "xcoreThreads": 0,
 
   # Total CPU budget for xCORE, including the game thread and active mod jobs.

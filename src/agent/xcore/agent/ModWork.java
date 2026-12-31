@@ -94,14 +94,12 @@ public final class ModWork implements Iterator<Object> {
 
     private static boolean same(Vector2f v, float x, float y) { return x == v.x && y == v.y; }
 
-    private static int combatThreads() { return AiPass.fixed > 0 ? AiPass.fixed : AiPass.tuner.chosen; }
-
     // Infer the origin from an actual call. No speculative invocation of mod filters, RNG or AI.
     private void prepare(Vector2f a, Vector2f b, int kind) {
         int n = list.size();
         if (index < 0 || n-index < 128) return;
         Object item = list.get(index);
-        int limit = item instanceof BaseEntity ? combatThreads() : CampaignWork.limit();
+        int limit = item instanceof BaseEntity ? AiPass.computeThreads() : CampaignWork.limit();
         if (limit < 2) return;
         Vector2f v = location(item);
         if (v == null) return;
@@ -196,7 +194,7 @@ public final class ModWork implements Iterator<Object> {
             x[i] = p.x;
             y[i] = p.y;
         }
-        hypot(x, y, d, n, center.x, center.y, combatThreads());
+        hypot(x, y, d, n, center.x, center.y, AiPass.computeThreads());
         int best = 0;
         for (int i = 1; i < n; i++) if (Float.compare(d[i], d[best]) < 0) best = i;
         return Collections.singletonList(ships.get(best));

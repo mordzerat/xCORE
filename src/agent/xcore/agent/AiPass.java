@@ -1,6 +1,8 @@
 package xcore.agent;
 
 import com.fs.starfarer.api.combat.*;
+import com.fs.starfarer.api.combat.listeners.WeaponBaseRangeModifier;
+import com.fs.starfarer.api.combat.listeners.WeaponRangeModifier;
 import com.fs.starfarer.combat.ai.AI;
 import java.lang.invoke.MethodHandle;
 import java.util.*;
@@ -18,20 +20,12 @@ public final class AiPass {
     static final ReentrantLock LOCK = new ReentrantLock();
     public static void lock() { LOCK.lock(); }
     public static void unlock() { LOCK.unlock(); }
-    /** Copies of the static scratch fields in combat.ai.N. Index order is assigned by the patcher. */
-    static final class Scratch { final Object[] o = new Object[8]; final float[] f = new float[8]; final boolean[] z = new boolean[8]; }
-    static final Scratch INITIAL = new Scratch();
-    static final ThreadLocal<Scratch> SCRATCH = ThreadLocal.withInitial(() -> {
-        Scratch s = new Scratch();
-        System.arraycopy(INITIAL.f, 0, s.f, 0, 8); System.arraycopy(INITIAL.z, 0, s.z, 0, 8);
-        return s;
-    });
-    public static Object getO(int i) { return SCRATCH.get().o[i]; }
-    public static void setO(Object v, int i) { SCRATCH.get().o[i] = v; }
-    public static float getF(int i) { return SCRATCH.get().f[i]; }
-    public static void setF(float v, int i) { SCRATCH.get().f[i] = v; }
-    public static boolean getZ(int i) { return SCRATCH.get().z[i]; }
-    public static void setZ(boolean v, int i) { SCRATCH.get().z[i] = v; }
+    public static Object getO(int i) { return Local.get().scratch.o[i]; }
+    public static void setO(Object v, int i) { Local.get().scratch.o[i] = v; }
+    public static float getF(int i) { return Local.get().scratch.f[i]; }
+    public static void setF(float v, int i) { Local.get().scratch.f[i] = v; }
+    public static boolean getZ(int i) { return Local.get().scratch.z[i]; }
+    public static void setZ(boolean v, int i) { Local.get().scratch.z[i] = v; }
 
     // ---- settings and status
     static volatile boolean enabled;
@@ -40,12 +34,15 @@ public final class AiPass {
     static final int FAIL_AT = Integer.getInteger("xcore.failtest", -1); // test aids
     static final boolean STRESS = Boolean.getBoolean("xcore.stress");
 
+    /** AI timings do not measure the cost of numeric batches or CUDA submissions. */
+    static int computeThreads() { return fixed > 0 ? fixed : Agent.processors; }
+
     static void enable(int threads) {
         int processors = Agent.processors;
         fixed = threads < 0 ? 0 : threads == 0 ? processors : Math.min(threads, processors);
         tuner = new Tuner(processors);
         if (fixed == 1 || processors < 2) { status("off: this computer has one processor"); return; }
-        workers = new Thread[(fixed > 0 ? fixed : tuner.steps[tuner.steps.length - 1]) - 1];
+        workers = new Worker[computeThreads() - 1];
         ticket = new AtomicIntegerArray(workers.length);
         enabled = true;
         status(fixed > 0 ? "on: " + fixed + " threads" + (threads == 0 ? " (all available)" : " (set by you)")
@@ -54,6 +51,23 @@ public final class AiPass {
 
     /** The mod reads this to tell the player what is going on. */
     static void status(String s) { System.setProperty("xcore.status", s); System.out.println("XCORE " + s); }
+
+    /** The patcher's notes, and how to give the game its own code back. */
+    static Map<String, Object> patches = Map.of();
+    static Runnable undo;
+    /** Game classes are also patched as they load. One that could not be would share data with the others unprotected. */
+    static boolean unpatched() {
+        Object error = patches.get("error");
+        if (error == null) return false;
+        enabled = false;
+        Runnable rollback = undo;
+        undo = null;
+        if (rollback != null) rollback.run();
+        Object failure = patches.get("rollbackError");
+        status("off: late combat patch failure (" + error + ")" +
+            (failure == null ? "" : ", restart required (" + failure + ")"));
+        return true;
+    }
 
     // ---- benchmark aid: change version every frame and time the whole simulation step of each
     static final boolean BENCH = Boolean.getBoolean("xcore.bench");
@@ -77,6 +91,7 @@ public final class AiPass {
     interface Task { void run(); }
     static void failed(Throwable t) { if (failure == null) failure = t; }
     static final class Group implements Task { final ArrayList<AI> ai = new ArrayList<>(); float[] dt = new float[8];
+        boolean mainOnly;
         void add(AI a, float d) { if (ai.size() == dt.length) dt = Arrays.copyOf(dt, dt.length * 2); dt[ai.size()] = d; ai.add(a); }
         @Override public void run() {
             for (int k = 0; k < ai.size(); k++) try {
@@ -88,10 +103,12 @@ public final class AiPass {
     }
     static final ArrayList<Task> groups = new ArrayList<>();
     static final IdentityHashMap<Object, Group> byLeader = new IdentityHashMap<>();
-    static final Group serial = new Group();
+    // Keep original order even if a later station module or wing member requires serial execution.
+    static final Group order = new Group();
+    static final ArrayList<Group> owners = new ArrayList<>();
     static final AtomicInteger next = new AtomicInteger(), busy = new AtomicInteger();
     static volatile Throwable failure;
-    static Thread[] workers;
+    static Worker[] workers;
     static AtomicIntegerArray ticket;
     static volatile int pass;
 
@@ -101,16 +118,36 @@ public final class AiPass {
     /** Called where the engine would call ai.advance(dt). */
     public static void ai(AI ai, float dt, Object entity) {
         if (!enabled) { ai.advance(dt); return; }
-        if (count++ == 0) start = System.nanoTime();
-        if (!(entity instanceof ShipAPI ship) || !PARALLEL.contains(ai.getClass().getName())
-            || modded(ship.getSystem()) || modded(ship.getPhaseCloak())) { serial.add(ai, dt); return; }
+        if (count++ == 0) { start = System.nanoTime(); Local.game(); }
+        order.add(ai, dt);
+        if (!(entity instanceof ShipAPI ship)) { owners.add(null); return; }
         // Wing members read each other's plans, and so do the parts of a station. Keep each set in its original order.
         Object leader = ship.getWing();
         if (leader == null) leader = ship.getParentStation();
         if (leader == null) leader = ship;
         Group g = byLeader.get(leader);
         if (g == null) { g = new Group(); byLeader.put(leader, g); groups.add(g); }
+        owners.add(g);
+        if (g.mainOnly) return;
+        if (!PARALLEL.contains(ai.getClass().getName()) || !safeShip(ship)) {
+            g.mainOnly = true;
+            return;
+        }
         g.add(ai, dt);
+    }
+
+    static boolean rangeListeners(ShipAPI ship) {
+        return ship.hasListenerOfClass(WeaponRangeModifier.class) || ship.hasListenerOfClass(WeaponBaseRangeModifier.class);
+    }
+
+    /** A change to a weapon group can call forceOff on every plugin in that group. */
+    static boolean safeShip(ShipAPI ship) {
+        if (modded(ship.getSystem()) || modded(ship.getPhaseCloak()) || rangeListeners(ship)) return false;
+        for (WeaponGroupAPI group : ship.getWeaponGroupsCopy()) {
+            for (AutofireAIPlugin plugin : group.getAIPlugins())
+                if (plugin == null || !plugin.getClass().getName().equals(Agent.C + "ai.O00O")) return false;
+        }
+        return true;
     }
 
     /** Ship systems added or replaced by mods can run mod scripts inside the ship's AI. Those stay on the main thread. */
@@ -122,51 +159,92 @@ public final class AiPass {
     public static void endPass() {
         if (count == 0) return;
         count = 0;
+        groups.removeIf(t -> ((Group)t).mainOnly);
         boolean large = groups.size() >= 16;
         int threads = fixed > 0 ? fixed : large ? tuner.threads() : tuner.chosen;
         int helpers = version == 0 ? 0 : Math.min(threads, groups.size()) - 1;
-        Object now = com.fs.starfarer.api.Global.getCombatEngine();
-        if (now != battle) { battle = now; due.clear(); searched.clear(); }
+        CombatEngineAPI now = com.fs.starfarer.api.Global.getCombatEngine();
+        if (now != battle) { forget(); battle = now; }
+        int actual = 1;
         try {
-            tasks = groups;
-            runAll(helpers);
-            for (int i = 0; i < serial.ai.size(); i++) serial.ai.get(i).advance(serial.dt[i]);
+            boolean serial = unpatched() || Ranges.serial;
+            if (!serial && helpers > 0) serial = now == null || !Ranges.prepare(now.getShips());
+            if (!serial && !groups.isEmpty()) {
+                try {
+                    tasks = groups;
+                    actual = runAll(helpers);
+                } finally { Ranges.clear(); }
+            }
+            for (int i = 0; i < order.ai.size(); i++) {
+                Group owner = owners.get(i);
+                if (serial || owner == null || owner.mainOnly) order.ai.get(i).advance(order.dt[i]);
+            }
+            if (enabled && !unpatched()) {
+                if (Ranges.serial) { due.clear(); searched.clear(); }
+                else aimPass(threads);
+            }
         } finally {
-            groups.clear(); byLeader.clear(); serial.ai.clear();
+            groups.clear(); byLeader.clear(); order.ai.clear(); owners.clear();
+            tasks = null;
+            if (!enabled) forget();
         }
-        if (enabled) aimPass(threads);
         if (!enabled) return;
         if (!large) return;
         long t = System.nanoTime() - start;
-        if (fixed == 0 && tuner.record(t)) {
+        if (fixed == 0 && !Ranges.serial && tuner.record(t, actual)) {
             String s = "on: " + tuner.chosen + (tuner.chosen == 1 ? " thread (more did not help here" : " threads (chosen automatically");
             status(s + (tuner.chosen > 1 && tuner.serialMs > 0 ? String.format(Locale.ROOT, ", ship AI %.1f ms instead of %.1f ms per frame)", tuner.chosenMs, tuner.serialMs) : ")"));
         }
-        wall += t; used += threads;
+        wall += t; used += actual;
         if (++passes == 200) {
             if (Boolean.getBoolean("xcore.verbose")) System.out.printf(Locale.ROOT, "XCORE ai pass %.2f ms, average threads %.1f%n", wall / 2e8, used / 200.0);
             passes = 0; wall = 0; used = 0;
         }
     }
 
-    /** Runs every task on this thread and the given number of helpers, and returns when all are finished. */
-    static void runAll(int helpers) {
-        helpers = Agent.reserve(helpers);
-        try { runReserved(helpers); } finally { Agent.release(helpers); }
+    /** Called when the game ends a battle. Its ships would otherwise stay in memory until the next one. */
+    public static void battleOver() {
+        if (View.running) return;
+        forget();
+        groups.clear(); byLeader.clear(); order.ai.clear(); owners.clear();
+        count = 0;
+        tasks = null;
+    }
+    private static void forget() {
+        battle = null;
+        due.clear(); searched.clear(); aims.clear(); byShip.clear(); Ranges.clear(); Ranges.serial = false;
+        Local.forgetGame();
+        if (workers != null) for (Worker w : workers) if (w != null) w.local.forget();
     }
 
-    private static void runReserved(int helpers) {
+    /** Runs every task on this thread and the given number of helpers, and returns when all are finished. */
+    static int runAll(int helpers) {
+        helpers = Agent.reserve(Math.min(helpers, workers.length));
+        try { return runReserved(helpers); } finally { Agent.release(helpers); }
+    }
+
+    private static int runReserved(int helpers) {
         next.set(0);
-        pass++;
+        if (++pass == 0) pass++;
+        int active = 1;
         View.running = true;
         if (helpers > 0) {
             busy.set(helpers);
-            for (int i = 0; i < helpers; i++) { ticket.set(i, pass); if (workers[i] == null) startWorker(i); else LockSupport.unpark(workers[i]); }
+            for (int i = 0; i < helpers; i++) {
+                ticket.set(i, pass);
+                if (wake(i)) active++;
+                else busy.decrementAndGet();
+            }
         }
-        work();
-        while (helpers > 0 && busy.get() > 0) Thread.onSpinWait();
-        View.running = false;
+        try { work(); } finally {
+            while (helpers > 0 && busy.get() > 0) {
+                Ranges.drain();
+                Thread.onSpinWait();
+            }
+            View.running = false;
+        }
         if (failure != null) problem();
+        return active;
     }
 
     static int problems, recent, since;
@@ -205,39 +283,72 @@ public final class AiPass {
     static void aimPass(int threads) {
         searched.clear();
         if (due.size() < 8 || version < 3) { due.clear(); return; } // not worth waking other threads
-        for (Object a : due) {
-            ShipAPI ship = ((AutofireAIPlugin) a).getWeapon().getShip();
-            if (ship == null || !ship.isAlive() || !searched.add(a)) continue;
-            Aim t = byShip.get(ship);
-            if (t == null) { t = new Aim(); byShip.put(ship, t); aims.add(t); }
-            t.ai.add(a);
-        }
-        due.clear();
-        tasks = aims;
-        try { runAll(Math.min(threads, aims.size()) - 1); } finally { aims.clear(); byShip.clear(); }
+        try {
+            for (Object a : due) {
+                WeaponAPI weapon = ((AutofireAIPlugin) a).getWeapon();
+                ShipAPI ship = weapon == null ? null : weapon.getShip();
+                // Recheck after serial AI. Unscheduled weapons search at the engine's original call site.
+                if (ship == null || !ship.isAlive() || rangeListeners(ship) || !searched.add(a)) continue;
+                Aim t = byShip.get(ship);
+                if (t == null) { t = new Aim(); byShip.put(ship, t); aims.add(t); }
+                t.ai.add(a);
+            }
+            if (!aims.isEmpty()) {
+                tasks = aims;
+                runAll(Math.min(threads, aims.size()) - 1);
+            }
+        } finally { due.clear(); aims.clear(); byShip.clear(); }
     }
 
     static volatile ArrayList<Task> tasks;
     static void work() {
-        SCRATCH.get().o[0] = null; // the cached ship list is only valid for one pass
+        Object[] cached = Local.get().scratch.o;
+        cached[0] = null; // the cached ship list is only valid for one pass
         ArrayList<Task> todo = tasks;
-        for (int i; (i = next.getAndIncrement()) < todo.size(); ) todo.get(i).run();
-        SCRATCH.get().o[0] = null;
+        boolean gameThread = !(Thread.currentThread() instanceof Worker);
+        try {
+            for (int i; (i = next.getAndIncrement()) < todo.size(); ) {
+                if (gameThread) Ranges.drain();
+                todo.get(i).run();
+            }
+        } finally { cached[0] = null; }
     }
 
-    static void startWorker(int index) {
-        Thread t = new Thread(null, () -> {
+    /** False if there is no such thread and none can be started, for example without memory. The others then do its work. */
+    static boolean wake(int index) {
+        Worker w = workers[index];
+        if (w != null && w.isAlive()) { LockSupport.unpark(w); return true; }
+        try {
+            w = new Worker(index);
+            w.start();
+            workers[index] = w;
+            return true;
+        } catch (Throwable t) {
+            workers[index] = null;
+            if (!missing) { missing = true; System.err.println("XCORE could not start a thread and goes on with fewer: " + t); }
+            return false;
+        }
+    }
+    static boolean missing;
+
+    static final class Worker extends Thread {
+        final Local local = new Local();
+        private final int index;
+        Worker(int index) {
+            super(null, null, "xCORE-" + (index + 1), 4 << 20);
+            this.index = index;
+            setDaemon(true);
+            setContextClassLoader(Thread.currentThread().getContextClassLoader());
+        }
+        @Override public void run() {
             int seen = 0;
             while (true) {
                 int now;
                 while ((now = ticket.get(index)) == seen) LockSupport.park();
                 seen = now;
-                try { work(); } finally { busy.decrementAndGet(); }
+                // Must never end without counting down, or the game would wait for it forever.
+                try { work(); } catch (Throwable t) { failed(t); } finally { busy.decrementAndGet(); }
             }
-        }, "xCORE-" + (index + 1), 4 << 20);
-        t.setDaemon(true);
-        t.setContextClassLoader(Thread.currentThread().getContextClassLoader());
-        workers[index] = t;
-        t.start();
+        }
     }
 }

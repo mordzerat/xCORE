@@ -16,7 +16,7 @@ final class CampaignWork {
     static int start(int requested) {
         int available = Agent.processors;
         campaignThreads = requested <= 0 ? available : Math.min(available, requested);
-        int count = Math.max(campaignThreads, AiPass.fixed > 0 ? AiPass.fixed : available);
+        int count = Math.max(campaignThreads, AiPass.computeThreads());
         if (count > 1) {
             int workers = count - 1;
             pool = new ThreadPoolExecutor(workers, workers, 30, TimeUnit.SECONDS,
