@@ -63,13 +63,16 @@ if ($Test -or $Package) {
     $lunaClasspath = "$LunaLib;$lazy;$kotlin"
     $rangeMods = @(Get-ChildItem -Path "$Game\mods\*\jars\*.jar" -File |
         Where-Object { $_.Name -in 'NSP.jar','SWP.jar','Underworld.jar' })
-    $tests = Get-ChildItem "$PSScriptRoot\tests" -Recurse -Filter *.java
+    $tests = @(Get-ChildItem "$PSScriptRoot\tests" -Recurse -Filter *.java)
+    $tests += Get-ChildItem "$PSScriptRoot\data\missions" -Recurse -Filter MissionDefinition.java
     & "$Jdk\bin\javac.exe" --release 28 -proc:none -encoding UTF-8 -classpath "$testClasspath;$lunaClasspath" -d "$work\tests" $tests.FullName
     if ($LASTEXITCODE) { throw 'Test compilation failed' }
     & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin" xcore.JobQueueTest
     if ($LASTEXITCODE) { throw 'JobQueueTest failed' }
     & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin;$core" xcore.JobsLifecycleTest
     if ($LASTEXITCODE) { throw 'JobsLifecycleTest failed' }
+    & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin;$core" xcore.benchmark.CarrierBenchmarkTest
+    if ($LASTEXITCODE) { throw 'CarrierBenchmarkTest failed' }
     & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin;$core;$lunaClasspath" xcore.LunaConfigTest standalone
     if ($LASTEXITCODE) { throw 'Standalone LunaConfigTest failed' }
     foreach ($count in 1,12) {

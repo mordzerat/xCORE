@@ -4,9 +4,11 @@
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion.
 
-[Install](#install) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+[Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
 
 ## Changes in 2.4.0-rc.1
+
+The [carrier benchmark](#carrier-benchmark) is available under **Missions**. Run one size or an escalating four-stage battle.
 
 The optional LunaLib menu adds separate combat and campaign FPS switches, hardware readings and three visual presets when a compatible Fast Rendering agent is running. The campaign counter starts hidden. For standalone xCORE on Java 28, see the [startup option](#install).
 
@@ -41,6 +43,23 @@ Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28*
 3. Enable **xCORE** in the launcher and start the game.
 
 When upgrading from 2.3.0, keep `mods/xCORE/profiles/` for the first launch so xCORE can import matching GPU measurements. Back up your saves and reapply custom JSON values before the first launch with LunaLib.
+
+## Carrier benchmark
+
+1. Launch in windowed mode. Open **Missions** and select **xCORE - Carrier benchmark** for all four stages, or choose a single **xCORE** entry by DP. FR, LunaLib and CUDA are optional.
+2. Deploy the Condor and unpause. Both fleets and the camera run automatically. Use normal game speed. Pausing or opening the command map suspends the timer.
+3. Read the results when combat pauses. Unpause to end the mission and return to the game.
+
+| Combined DP | Condors per side | Total carriers | Total wings |
+| ---: | ---: | ---: | ---: |
+| 800 | 40 | 80 | 160 |
+| 1,200 | 60 | 120 | 240 |
+| 1,600 | 80 | 160 | 320 |
+| 2,000 | 100 | 200 | 400 |
+
+Each stage takes 45 seconds of active play, including 10 seconds of warm-up. The full sequence reinforces the same battle over three minutes. Individual tests start fresh. Keep resolution, speed, mods and graphics settings the same when comparing runs. Carrier hulls ignore damage, while fighters can die and respawn. The mission leaves global FPS and graphics settings alone.
+
+Results appear in combat and in `starsector.log`. Starsector saves CSV text under `saves/common/xcore-carriers-<timestamp>.csv.data`. Import it as comma-separated text or remove the final `.data` from a copy. FPS measures active combat frame callbacks. The p95 column shows the frame time that 95% of measured frames completed within. The file also includes mean live fighter count, worst frame time and frames over 200 ms.
 
 ## Settings
 

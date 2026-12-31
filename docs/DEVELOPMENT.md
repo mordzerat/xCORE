@@ -25,6 +25,8 @@ Run `./build.ps1 -Test` without FR to check the xCORE startup agent on RC10. The
 
 `CampaignTest` compares deterministic RC10 fixtures before and after agent attachment. The suite uses the host's actual processor count and simulates 1, 2, 16 and 24 available processors. An intentional worker exception checks serial recovery.
 
+The build compiles the five benchmark mission scripts for testing. `CarrierBenchmarkTest` runs each definition against simulated RC10 fleets and a deterministic clock. It checks fleet balance, warm-up, suspended time, frame statistics, saved CSV rows and the pause before mission exit. Benchmark code runs only in these missions.
+
 ## How it works
 
 | Part | Job |

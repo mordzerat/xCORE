@@ -1,0 +1,7 @@
+Four stages at 800, 1200, 1600 and 2000 combined DP. Reinforcements join the same fight every 45 seconds.
+
+Deploy your Condor and unpause. The camera and both fleets run automatically. Use windowed mode. Leave the speed controls alone for comparable results.
+
+Each stage has 10 seconds of warm-up and 35 seconds of measurement. Pauses and the command map suspend the clock. Carrier hulls are protected. Fighters can die and respawn.
+
+The mission pauses on the results. Unpause to finish. A CSV summary is saved in saves/common.

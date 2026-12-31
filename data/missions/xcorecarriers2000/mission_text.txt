@@ -1,0 +1,7 @@
+One 2000 DP carrier battle. Each fleet fields 100 Condors with 200 Broadsword wings.
+
+Deploy your Condor and unpause. The camera and both fleets run automatically. Use windowed mode. Leave the speed controls alone for comparable results.
+
+The first 10 seconds warm up the test. The next 35 seconds count. Pauses and the command map suspend the clock. Carrier hulls are protected. Fighters can die and respawn.
+
+The mission pauses on the results. Unpause to finish. A CSV summary is saved in saves/common.
