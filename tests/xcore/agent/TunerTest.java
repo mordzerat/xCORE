@@ -50,7 +50,7 @@ public class TunerTest {
         Tuner t = new Tuner(24);
         for (int i = 0; i < 4; i++) {
             if (measure(t, n -> 5.0 + n, 24, true)) throw new AssertionError("accepted noisy start");
-            expect(4, t.chosen, "retain initial count");
+            expect(12, t.chosen, "retain initial count");
             expect(900, t.wait, "retry noisy timings");
         }
         if (!measure(t, n -> 24.0 / n, 24, true)) throw new AssertionError("never decides under load");
@@ -63,7 +63,7 @@ public class TunerTest {
     static void limited() {
         Tuner t = new Tuner(24);
         if (measure(t, n -> 24.0 / n, 1, false)) throw new AssertionError("no comparison possible");
-        expect(4, t.chosen, "all helpers busy");
+        expect(12, t.chosen, "all helpers busy");
         measure(t, n -> 24.0 / n, 16, false);
         expect(16, t.chosen, "only sixteen groups");
         measure(t, n -> 24.0 / n, 24, false);
@@ -82,11 +82,20 @@ public class TunerTest {
                 else dual.record(30_000_000, 1);
             }
             expect(available == 12 ? 1 : 0, dual.decisions, "valid sample count " + available);
-            expect(2, dual.chosen, "ignore shortfalls on a dual core");
+            expect(available == 12 ? 2 : 1, dual.chosen, "ignore shortfalls on a dual core");
         }
     }
 
     public static void main(String[] a) {
+        for (int p = 1; p <= 256; p++) {
+            Tuner t = new Tuner(p);
+            for (int i = 0; i < Tuner.WARMUP; i++) {
+                expect((p + 1) / 2, t.threads(), "half budget during warmup");
+                t.record(1);
+            }
+            if (java.util.Arrays.binarySearch(t.steps, t.chosen) < 0) throw new AssertionError("initial count missing");
+            expect(p, t.steps[t.steps.length - 1], "full budget available after warmup");
+        }
         for (int p : new int[]{1, 2, 3, 5, 12, 16, 24, 32, 96})
             expect(p, choose(p, n -> 12.0 / n), "scales to " + p);
         expect(3, choose(12, n -> n <= 3 ? 12.0 / n : 4.0), "more threads do not help");

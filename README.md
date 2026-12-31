@@ -1,10 +1,16 @@
 # xCORE
 
-**xCORE 2.2.5** · **Starsector 0.98.5a-RC10** · **Java 28**
+**xCORE 2.2.6** · **Starsector 0.98.5a-RC10** · **Java 28**
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion.
 
 [Install](#install) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+
+## Changes in 2.2.6
+
+Combat AI now tunes its thread count by default. On a 6-core, 12-thread CPU it starts with 6 threads, including the game thread, and can try up to 12. Campaign calculations, other numeric work and CUDA can use the full budget from launch.
+
+If you kept your old settings, set `xcoreThreads` to `-1` to enable tuning. The previous default of `0` still uses all available processors from the start.
 
 ## Changes in 2.2.5
 
@@ -70,13 +76,13 @@ These hooks load automatically for recognized builds. They require no changes to
 
 ## Threads
 
-Leave the defaults to use the logical processors Java reports at launch. A machine with 12 available processors can run up to 12 threads, including the game thread. A machine with 24 can run up to 24. Smaller tasks use fewer. With only one processor the game keeps its original calculation paths.
+By default, combat AI starts with half the logical processors Java reports, rounded up. It measures different thread counts in large battles and adjusts as you play. A machine with 24 available threads starts with 12 and can use up to 24. Counts include the game thread. Smaller tasks use fewer threads. With only one processor the game keeps its original calculation paths.
 
 Edit `mods/xCORE/data/config/settings.json` and restart the game.
 
 | Setting | Default | Other choices |
 | --- | --- | --- |
-| `xcoreThreads` | `0` uses all available processors | `1` disables xCORE, `-1` enables adaptive combat tuning, `2` or higher selects a fixed thread count |
+| `xcoreThreads` | `-1` starts combat AI at half capacity and adapts | `0` uses all available processors, `1` disables xCORE, `2` or higher selects a fixed thread count |
 | `xcoreThreadLimit` | `0` adds no cap | A positive number limits the combined game thread, CPU workers, active mod jobs and CUDA submissions |
 | `xcoreCampaignThreads` | `0` follows the combat limit or uses available processors with adaptive tuning | `1` disables campaign patches, `2` or higher selects a campaign limit |
 | `xcoreCuda` | `true` | `false` keeps all calculations on the CPU |
@@ -86,7 +92,7 @@ Edit `mods/xCORE/data/config/settings.json` and restart the game.
 
 ## Background jobs for other mods
 
-**xCORE 2.2.5 includes Jobs API 1.** Players only need to install and enable xCORE. Each mod chooses which calculations to send to it.
+**xCORE 2.2.6 includes Jobs API 1.** Players only need to install and enable xCORE. Each mod chooses which calculations to send to it.
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
 

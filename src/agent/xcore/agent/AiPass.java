@@ -46,7 +46,7 @@ public final class AiPass {
         ticket = new AtomicIntegerArray(workers.length);
         enabled = true;
         status(fixed > 0 ? "on: " + fixed + " threads" + (threads == 0 ? " (all available)" : " (set by you)")
-                         : "on: " + tuner.chosen + " threads, measuring in the next large battle");
+                         : "on: " + tuner.chosen + (tuner.chosen == 1 ? " thread" : " threads") + ", measuring in the next large battle");
     }
 
     /** The mod reads this to tell the player what is going on. */

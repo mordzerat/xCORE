@@ -1,7 +1,7 @@
 {
-  # Threads including the game thread. 0 = all available at launch, 1 = off.
-  # Set a fixed total with 2 or higher. -1 tunes combat AI independently of numeric CPU and CUDA work.
-  "xcoreThreads": 0,
+  # -1 starts combat AI at half the processor budget (rounded up), then tunes during play.
+  # Counts include the game thread. 0 = all available, 1 = off, 2 or higher = fixed total.
+  "xcoreThreads": -1,
 
   # Total CPU budget for xCORE, including the game thread and active mod jobs.
   # 0 uses the processor count reported by Java.
