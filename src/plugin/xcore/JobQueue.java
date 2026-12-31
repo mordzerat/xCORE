@@ -7,6 +7,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -19,6 +20,7 @@ final class JobQueue implements AutoCloseable {
     private static final long CALLBACK_NANOS = 1_000_000L;
     private volatile Thread owner = Thread.currentThread();
     private final ThreadPoolExecutor pool;
+    private final Semaphore slots;
     private final BiConsumer<String, Throwable> report;
     private final LinkedHashMap<String, ArrayDeque<Task<?>>> waiting = new LinkedHashMap<>();
     private final ArrayList<Task<?>> running = new ArrayList<>();
@@ -27,6 +29,11 @@ final class JobQueue implements AutoCloseable {
     private boolean advancing;
 
     JobQueue(int threads, BiConsumer<String, Throwable> report) {
+        this(threads, report, null);
+    }
+
+    JobQueue(int threads, BiConsumer<String, Throwable> report, Semaphore slots) {
+        this.slots = slots;
         this.report = Objects.requireNonNull(report);
         AtomicInteger serial = new AtomicInteger();
         pool = new ThreadPoolExecutor(threads, threads, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(threads), work -> {
@@ -109,15 +116,22 @@ final class JobQueue implements AutoCloseable {
             }
             // Rotate each owner to the tail after one dispatch, preserving FIFO within a mod.
             while (scope != null && running.size() < parallelism && !waiting.isEmpty()) {
+                if (slots != null && !slots.tryAcquire()) break;
                 String id = waiting.keySet().iterator().next();
                 ArrayDeque<Task<?>> group = waiting.remove(id);
                 Task<?> task = group.removeFirst();
                 if (!group.isEmpty()) waiting.put(id, group);
-                if (task.ticket.isCancelled()) continue;
+                if (task.ticket.isCancelled()) {
+                    if (slots != null) slots.release();
+                    continue;
+                }
                 running.add(task);
                 try {
-                    pool.execute(task);
+                    pool.execute(() -> {
+                        try { task.run(); } finally { if (slots != null) slots.release(); }
+                    });
                 } catch (RuntimeException rejected) {
+                    if (slots != null) slots.release();
                     task.error = rejected;
                     task.finished = true;
                 }
@@ -129,7 +143,8 @@ final class JobQueue implements AutoCloseable {
 
     @Override public void close() {
         reset();
-        pool.shutdownNow();
+        int skipped = pool.shutdownNow().size();
+        if (slots != null && skipped > 0) slots.release(skipped);
     }
 
     /** A retained handle cannot keep the task, its callbacks or the campaign alive. */

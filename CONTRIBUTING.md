@@ -22,11 +22,11 @@ versions, your CPU, your other mods, and every line with `xCORE` in it from
 ## Set up and check
 
 Use Windows, PowerShell 7 and Starsector 0.98.5a-RC10. Set `STARSECTOR_HOME` to the game
-folder and `JAVA_HOME` to a JDK 17 or newer that supports `--release 17`, including JDK 28.
+folder and `JAVA_HOME` to JDK 28.
 You can override either path with `-Game` or `-Jdk`.
 
 ```powershell
-./build.ps1 -Test
+./build.ps1 -Test -FastRendering
 ```
 
 Run the full suite locally before opening a pull request. It needs the installed
@@ -35,7 +35,7 @@ game, so GitHub does not run it. See [Development](docs/DEVELOPMENT.md) for the 
 
 ## What a change needs
 
-- It works on the unmodified game with its own Java 17, without any other mod.
+- It works on RC10 with Java 28 and Fast Rendering. CUDA and other mods remain optional.
 - If it moves more work to other threads, the pull request says which data that work shares and how
   it is protected, and it has been through the stress run in [Development](docs/DEVELOPMENT.md).
 - If it is meant to be faster, it comes with measurements taken with one game client open.

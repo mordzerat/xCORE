@@ -18,9 +18,8 @@ final class Tuner {
     double serialMs, chosenMs;
 
     Tuner(int processors) {
-        // Leave room for rendering, sound and the system. On most CPUs half the logical processors is the number of cores.
-        int max = processors <= 4 ? processors : Math.min(8, Math.max(4, processors / 2));
-        steps = java.util.stream.IntStream.of(1, 2, 3, 4, 6, 8).filter(n -> n <= max).toArray();
+        steps = java.util.stream.IntStream.of(1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, processors)
+                .filter(n -> n <= processors).distinct().toArray();
         chosen = Math.min(4, steps[steps.length - 1]);
     }
 

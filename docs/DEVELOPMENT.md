@@ -4,30 +4,62 @@ To send a change, read [CONTRIBUTING.md](../CONTRIBUTING.md) first.
 
 ## Build
 
-Use PowerShell 7 on Windows. Set `STARSECTOR_HOME` to the Starsector 0.98.5a-RC10 folder containing `starsector-core` and `JAVA_HOME` to the JDK folder containing `bin`. Pass `-Game` or `-Jdk` to override either path for one build. JDK 17 and newer compilers such as JDK 28 can target the game's Java 17 runtime with `--release 17`.
+Use PowerShell 7 on Windows. Set `STARSECTOR_HOME` to the Starsector 0.98.5a-RC10 folder containing `starsector-core` and `JAVA_HOME` to the JDK folder containing `bin`. Pass `-Game` or `-Jdk` to override either path for one build. Use JDK 28. The build produces Java 28 class files.
 
 Run from the repository root.
 
 ```powershell
-./build.ps1 -Test
-./build.ps1 -Test -Package
+./build.ps1 -Test -FastRendering
+./build.ps1 -Test -FastRendering -Package
 ```
 
 Both commands replace the three built JARs in this checkout. `JobQueueTest` and `JobsLifecycleTest` run with normal bytecode verification. Only `JobQueueTest` runs without the game JARs. `-Package` also writes the installable ZIP and its checksum to `release/`.
 
-On Java 28, `PatchTest` can fail with `ClassFormatError` on RC10's obfuscated field names. If your launcher uses Fast Rendering, run `./build.ps1 -Test -FastRendering` to load the installed `starsector-core/fr.jar` agent for that test only.
+Fast Rendering handles RC10's obfuscated field names on Java 28. The engine tests use the installed `starsector-core/fr.jar`. Add `-TestCuda` on a CUDA machine to compare device output with Java and exercise the combined CPU and GPU path.
+
+`CampaignTest` compares deterministic RC10 fixtures before and after agent attachment. The suite uses the host's actual processor count and simulates 1, 2, 16 and 24 available processors. An intentional worker exception checks serial recovery.
 
 ## How it works
 
 | Part | Job |
 | --- | --- |
 | `src/plugin` | The mod itself. Loads the agent into the running game and shows the status message. |
-| `src/agent` | Runs the AI on several threads. `AiPass` splits the work, `Tuner` picks the thread count, `View` keeps what an AI sees of other ships consistent during its turn, `NearbySet` speeds up lookups. |
+| `src/agent` | Runs the AI on several threads. `AiPass` splits the work, `Tuner` optionally picks the combat thread count, `View` keeps what an AI sees of other ships consistent during its turn, `NearbySet` speeds up lookups. |
 | `src/patcher` | Changes the game's classes in memory. Runs in its own class loader together with ASM. |
 
-The game has already loaded its classes by then, so Java only allows changes inside method bodies. The patcher checks every patch before it applies any, and applies all or none. The class names it looks for are obfuscated and change between game versions.
+The game has already loaded its classes by then, so Java only allows changes inside method bodies. Combat and campaign transformations are separate groups. Each group checks its targets before applying changes and rolls back independently on failure. The class names it looks for are obfuscated and change between game versions.
 
 Ships are handed out one at a time, but a fighter wing or the parts of a station stay together and in order. AI from other mods, and ships with a ship system or phase cloak from a mod, run on the main thread afterwards.
+
+## Combat batches
+
+`GpuRouter` keeps two size bands per doubling for each CUDA operation. The size is the number of items, or active offers in the second half for trade. Five CPU samples and five split samples are collected across calls, without repeating game work. Timing starts on packed input and ends when the caller has its result. The comparison covers the device snapshot, submission, CPU prefix, readback and validation. It excludes shared input gathering and later engine work.
+
+CUDA needs a median saving above 10% and 1 microsecond to win a band. An existing win needs more than 4% and 1 microsecond to stay active. Each band samples again after 256 eligible calls on CUDA or 1,024 on CPU. Late results immediately trigger CPU routing. Missing capacity contributes no timing. `GpuRouter.summary()` reports each observed band's lower bound, medians in nanoseconds, completed comparisons and misses.
+
+`GpuProfile` loads a matching profile from the mod's `profiles/` directory after CUDA self-tests and before accepting work. The file name uses a digest of the GPU UUID, CUDA driver API version, platform, JVM feature version, available processors, CPU settings and profile format version. The raw device ID stays in memory. The profile includes the last CPU or GPU decision, medians, comparison and miss counts, unfinished samples and the remaining calls until the next probe. No game state is stored.
+
+The background writer checks for changes every 30 seconds and flushes at normal shutdown. It snapshots each band under its own lock, then writes a temporary file and atomically replaces the previous file. Reads check the size, checksum, version, device key and band data before installing any state. Bump `GpuProfile.VERSION` when changing how timings or bands are interpreted. Keep profiles out of release archives.
+
+`GridPatcher` checks RC10's grid coordinate arithmetic before installing its hooks. `GridWork` predicts the four cell indices from copies of plain position and radius fields. Grid construction invalidates earlier predictions. A changed position, radius or grid geometry sends that insertion through the original arithmetic.
+
+`RangePatcher` checks the loader, class file checksums, method signatures and range calls for each supported utility. `RangeWork` keeps candidates in order and uses the radius rules of the original overload. Unknown entity types use the original list. None of these utilities is a runtime dependency.
+
+`BattleTest` compares grid cells and list order before and after agent attachment. When the supported mod JARs are present, it loads the range methods in a separate class loader. The device test checks both combat kernels against Java, including batches that end partway through a CUDA block.
+
+## Mod integration checks
+
+`-TestMods` adds a full compatibility test for the specific mod builds listed in [Mod coverage](MODS.md). Use this switch only with that set of installed JARs. It reads installed JARs including disabled mods through a separate class loader and leaves launcher settings unchanged. Combine it with `-FastRendering -TestCuda` to exercise CUDA on the host and the CPU path with two logical processors.
+
+`ModTest` verifies transformed bytecode with the JDK class file verifier and compares live fixtures before and after agent attachment. It also checks changed coordinates, nested traversal, unsupported object types and stable ties. To support a new version, review the affected arithmetic and traversal, update the class checksum only after confirming the semantics and rerun these checks.
+
+## Shared workers
+
+The game thread snapshots inputs and keeps all engine references. `CampaignWork` splits numerical work into disjoint ranges. xCORE reserves one thread for the caller and shares the remaining slots with Jobs API clients, combat helpers and the CUDA submission thread. Jobs never wait for the game thread.
+
+`CursorWork` validates both endpoints when consuming a predicted distance. `OrbitWork` keys directions by exact float radians. `MarketWork` retains insertion order for equal remainders and defers changes until both distributions finish. Unsupported inputs take the original engine path.
+
+`CudaDriver` uses the Java foreign function API and the installed NVIDIA driver. Its private CUDA context lives on one daemon. Distance, grid and range kernels use explicit round-to-nearest operations. Trade matching uses integer quantities. A separate snapshot protects the next frame from late results. Readback errors or a failed sample check disable CUDA for the session. A missed deadline recomputes that batch on the CPU.
 
 ## Try it in the game
 

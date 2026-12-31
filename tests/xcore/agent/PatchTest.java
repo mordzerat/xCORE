@@ -17,7 +17,13 @@ public class PatchTest {
         ManagementFactory.getPlatformMBeanServer().invoke(new ObjectName("com.sun.management:type=DiagnosticCommand"), "jvmtiAgentLoad",
             new Object[]{new String[]{"\"" + jar + "=threads=4\""}}, new String[]{String[].class.getName()});
         String status = System.getProperty("xcore.status");
-        check(status != null && status.startsWith("on: 4 threads"), "status " + status);
+        int count = Math.min(4, Runtime.getRuntime().availableProcessors());
+        if (count == 1) {
+            check(status != null && status.startsWith("off:"), "single CPU fallback");
+            return;
+        }
+        check(status != null && status.startsWith("on: " + count + " threads"), "status " + status);
+        check(("on: up to " + count + " threads").equals(System.getProperty("xcore.campaign.status")), "campaign patches");
 
         ExecutorService other = Executors.newSingleThreadExecutor();
         try {

@@ -1,13 +1,13 @@
 # Background jobs for mods
 
-**Jobs API 1 ships with [xCORE 1.1.0](https://github.com/mordzerat/xCORE/releases/tag/v1.1.0).** Use `jars/xCORE.jar` from the release ZIP as a compile-only dependency. Do not bundle the JAR or its classes with your mod. Players can leave xCORE uninstalled or [disable jobs](../README.md#background-jobs-for-other-mods). Keep a fallback for older versions that lack the API.
+**xCORE 2.2.4 keeps Jobs API 1.** Use `jars/xCORE.jar` from the release ZIP as a compile-only dependency. Do not bundle the JAR or its classes with your mod. Players can leave xCORE uninstalled or [disable jobs](../README.md#background-jobs-for-other-mods). Keep a fallback for older versions that lack the API.
 
 ## Example
 
-[RoutePicker.java](examples/RoutePicker.java) scores routes by reward minus fuel cost. Compile it from the repository root with JDK 17 or later. Both runs print `Near`. The first simulates a disabled mod. The second tries the API with no xCORE classes on the runtime classpath, as when an older install lacks the API.
+[RoutePicker.java](examples/RoutePicker.java) scores routes by reward minus fuel cost. Compile it from the repository root with JDK 28. Both runs print `Near`. The first simulates a disabled mod. The second tries the API with no xCORE classes on the runtime classpath, as when an older install lacks the API.
 
 ```sh
-javac --release 17 -cp jars/xCORE.jar -d build/examples docs/examples/RoutePicker.java
+javac --release 28 -cp jars/xCORE.jar -d build/examples docs/examples/RoutePicker.java
 java -cp build/examples RoutePicker
 java -cp build/examples RoutePicker true
 ```
@@ -26,6 +26,10 @@ Only `JobsBridge` references xCORE types. If xCORE is absent, too old or busy, `
 Each refresh or close cancels the previous job and advances the panel's revision. Both success and failure check that revision before changing the display. The worker captures only immutable route records. Copying a list of game objects would still share those objects.
 
 ## Submission and completion
+
+Since xCORE 2.0, mods can submit batches with `XCoreJobs.trySubmitDistances(modId, x, y, cx, cy, units, success, failure)`. Supply two equal-length float arrays and a positive, finite divisor. Use `1f` for world units. The success callback receives a float array in the same order. The method copies the coordinates before returning, so the caller can immediately reuse its arrays.
+
+The batch uses available CPU workers and can share large inputs with CUDA. Generic Java callables continue to use CPU workers. Check for this method separately if supporting older versions of Jobs API 1.
 
 - Call `XCoreJobs.trySubmit(modId, task, success, failure)` on the game thread after the first campaign or combat frame. It returns `Optional<Job>`. An empty result means jobs are unavailable, the context is wrong, or the queue is full (eight outstanding jobs per mod, 64 total).
 - xCORE takes turns dispatching jobs across mods. Each mod's jobs are dispatched in submission order (FIFO), but results can arrive out of order. Combine repeated requests and avoid retrying every frame.

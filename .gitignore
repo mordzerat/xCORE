@@ -1,6 +1,7 @@
 /AGENTS.md
 /build/
 /release/
+/profiles/
 /.idea/
 *.iml
 *.class

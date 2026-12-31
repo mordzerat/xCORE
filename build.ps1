@@ -3,9 +3,12 @@ param(
     [string]$Jdk = $env:JAVA_HOME,
     [switch]$Test,
     [switch]$Package,
+    [switch]$TestCuda,
+    [switch]$TestMods,
     [switch]$FastRendering
 )
 $ErrorActionPreference = 'Stop'
+if ($TestCuda -or $TestMods) { $Test = $true }
 if (-not $Game -or -not (Test-Path -LiteralPath "$Game\starsector-core\starfarer.api.jar" -PathType Leaf)) {
     throw 'Set STARSECTOR_HOME or pass -Game to the Starsector installation containing starsector-core\starfarer.api.jar.'
 }
@@ -16,6 +19,10 @@ foreach ($tool in 'java.exe','javac.exe','jar.exe') {
 }
 $Game = (Resolve-Path -LiteralPath $Game).ProviderPath
 $Jdk = (Resolve-Path -LiteralPath $Jdk).ProviderPath
+$compiler = & "$Jdk\bin\javac.exe" -version
+if ($compiler -notmatch '^javac (\d+)' -or [int]$Matches[1] -lt 28) {
+    throw 'xCORE requires JDK 28 or newer.'
+}
 $coreDir = Join-Path $Game 'starsector-core'
 if ($FastRendering -and ($Test -or $Package) -and -not (Test-Path -LiteralPath "$coreDir\fr.jar" -PathType Leaf)) {
     throw '-FastRendering requires an installed starsector-core\fr.jar.'
@@ -28,7 +35,7 @@ New-Item -ItemType Directory -Path $work | Out-Null
 
 function Build([string]$Part, [string]$Classpath, [string]$Jar, [string]$Manifest) {
     $files = Get-ChildItem "$PSScriptRoot\src\$Part" -Recurse -Filter *.java
-    & "$Jdk\bin\javac.exe" --release 17 -encoding UTF-8 -proc:none -classpath $Classpath -d "$work\$Part" $files.FullName
+    & "$Jdk\bin\javac.exe" --release 28 -encoding UTF-8 -proc:none -classpath $Classpath -d "$work\$Part" $files.FullName
     if ($LASTEXITCODE) { throw "Compilation of $Part failed" }
     $target = Join-Path $PSScriptRoot $Jar
     New-Item -Type Directory -Force (Split-Path $target) | Out-Null
@@ -38,16 +45,19 @@ function Build([string]$Part, [string]$Classpath, [string]$Jar, [string]$Manifes
     } else { & "$Jdk\bin\jar.exe" --create --file $target -C "$work\$Part" . }
     if ($LASTEXITCODE) { throw "JAR creation of $Part failed" }
 }
-Build plugin $core $meta.jars[0]
 Build agent $core 'agent\xCORE-agent.jar' "Agent-Class: xcore.agent.Agent`nCan-Retransform-Classes: true"
+Build plugin "$core;$PSScriptRoot\agent\xCORE-agent.jar" $meta.jars[0]
 Build patcher $asm 'agent\lib\patcher.jar'
 
 if ($Test -or $Package) {
     $plugin = Join-Path $PSScriptRoot $meta.jars[0]
     $agent = "$PSScriptRoot\agent\xCORE-agent.jar"
     $testClasspath = "$plugin;$agent;$core"
+    $lazy = Join-Path $Game 'mods\LazyLib\jars\LazyLib.jar'
+    $rangeMods = @(Get-ChildItem -Path "$Game\mods\*\jars\*.jar" -File |
+        Where-Object { $_.Name -in 'NSP.jar','SWP.jar','Underworld.jar' })
     $tests = Get-ChildItem "$PSScriptRoot\tests" -Recurse -Filter *.java
-    & "$Jdk\bin\javac.exe" --release 17 -proc:none -encoding UTF-8 -classpath $testClasspath -d "$work\tests" $tests.FullName
+    & "$Jdk\bin\javac.exe" --release 28 -proc:none -encoding UTF-8 -classpath $testClasspath -d "$work\tests" $tests.FullName
     if ($LASTEXITCODE) { throw 'Test compilation failed' }
     & "$Jdk\bin\java.exe" -ea -classpath "$work\tests;$plugin" xcore.JobQueueTest
     if ($LASTEXITCODE) { throw 'JobQueueTest failed' }
@@ -56,17 +66,44 @@ if ($Test -or $Package) {
     # The game's obfuscated classes only load without bytecode verification, which is how the game starts too.
     $options = @('-ea', '-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationLocal', '-XX:-BytecodeVerificationRemote',
         '-Djava.awt.headless=true', "-Djava.library.path=$coreDir\native\windows")
-    foreach ($testName in 'TunerTest','NearbySetTest','PatchTest') {
-        $useRenderer = $FastRendering -and $testName -eq 'PatchTest'
+    & "$Jdk\bin\java.exe" @options -classpath "$work\tests;$testClasspath" xcore.agent.GpuProfileTest $work
+    if ($LASTEXITCODE) { throw 'GPU profile checks failed' }
+    if ($TestCuda) {
+        & "$Jdk\bin\java.exe" -ea --enable-native-access=ALL-UNNAMED -classpath "$work\tests;$agent" xcore.agent.CudaTest
+        if ($LASTEXITCODE) { throw 'CUDA device checks failed' }
+        # Keep hardware test measurements out of the installed mod and release ZIP.
+        $profileMod = "$work\launch-test\xCORE"
+        New-Item -Type Directory -Path "$profileMod\agent" -Force | Out-Null
+        Copy-Item -LiteralPath $agent -Destination "$profileMod\agent\xCORE-agent.jar"
+        foreach ($run in 1,2,3) {
+            & "$Jdk\bin\java.exe" @options --enable-native-access=ALL-UNNAMED -classpath "$work\tests;$profileMod\agent\xCORE-agent.jar;$core" xcore.agent.GpuProfileLaunchTest $profileMod $run
+            if ($LASTEXITCODE) { throw "GPU profile launch $run failed" }
+        }
+    }
+    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','PatchTest','CampaignTest')
+    if ($TestMods) { $suite += 'ModTest' }
+    foreach ($testName in $suite) {
+        $useRenderer = $FastRendering -and $testName -in 'PatchTest','CampaignTest','ModTest'
         $extra = @()
         if ($useRenderer) {
-            $extra = @('-Dlog4j.defaultInitOverride=true', '-javaagent:fr.jar')
+            $extra = @('-Dlog4j.defaultInitOverride=true', '-javaagent:fr.jar', '--enable-native-access=ALL-UNNAMED')
             # Fast Rendering reads starfarer_obf.jar relative to the working directory.
             Push-Location -LiteralPath $coreDir
         }
         try {
-            & "$Jdk\bin\java.exe" @options @extra -classpath "$work\tests;$testClasspath" "xcore.agent.$testName" $agent
-            if ($LASTEXITCODE) { throw "$testName failed" }
+            $counts = if ($testName -eq 'CampaignTest') { 0,1,2,16,24 } elseif ($testName -eq 'ModTest') { 0,2 } else { 0 }
+            foreach ($count in $counts) {
+                $cpu = @()
+                if ($count -gt 0) { $cpu = @("-XX:ActiveProcessorCount=$count") }
+                elseif ($TestCuda -and $testName -in 'CampaignTest','ModTest') { $cpu = @('-Dxcore.testCuda=true') }
+                if ($testName -eq 'CampaignTest' -and (Test-Path -LiteralPath $lazy)) {
+                    $cpu += "-Dxcore.testLazyLib=$lazy"
+                    $cpu += "-Dxcore.testRangeMods=$($rangeMods.FullName -join ';')"
+                }
+                $runtime = if ($testName -in 'CampaignTest','ModTest') { "$plugin;$core" } else { $testClasspath }
+                & "$Jdk\bin\java.exe" @options @extra @cpu -classpath "$work\tests;$runtime" "xcore.agent.$testName" $agent "$Game\mods"
+                if ($LASTEXITCODE) { throw "$testName failed" }
+            }
         } finally {
             if ($useRenderer) { Pop-Location }
         }

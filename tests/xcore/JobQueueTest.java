@@ -156,11 +156,22 @@ public class JobQueueTest {
     }
 
     public static void main(String[] args) throws InterruptedException {
+        var slots = new java.util.concurrent.Semaphore(0);
+        try (var q = new JobQueue(2, (mod, error) -> unexpected.add(error), slots)) {
+            q.activate(new Object(), 2);
+            var result = q.trySubmit("pending", () -> slots.availablePermits(), n ->
+                    check(n == 0, "job must hold a slot"), unexpected::add).orElseThrow();
+            q.advance();
+            check(!result.isDone(), "busy CPU budget");
+            slots.release();
+            pump(q, () -> result.isDone() && slots.availablePermits() == 1, "shared CPU budget");
+        }
         check(XCoreJobs.workerLimit(1, 0, 0) == 0, "single processor");
         check(XCoreJobs.workerLimit(8, 1, 0) == 0, "xCORE disabled");
-        check(XCoreJobs.workerLimit(8, 0, 0) == 2, "automatic worker count");
+        check(XCoreJobs.workerLimit(8, 0, 0) == 7, "automatic worker count");
+        check(XCoreJobs.workerLimit(12, 6, 0) == 5, "fixed six including game");
         check(XCoreJobs.workerLimit(8, 3, 8) == 2, "reserve one game thread");
-        check(XCoreJobs.workerLimit(24, 0, 20) == 8, "maximum worker count");
+        check(XCoreJobs.workerLimit(96, 0, 0) == 64, "maximum outstanding jobs");
         load();
         cancellation();
         failures();

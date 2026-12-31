@@ -1,23 +1,23 @@
 # xCORE
 
-**xCORE 1.1.0** · **Starsector 0.98.5a-RC10** · [Download ZIP](https://github.com/mordzerat/xCORE/releases/download/v1.1.0/xCORE-1.1.0.zip) · [Release notes](https://github.com/mordzerat/xCORE/releases/tag/v1.1.0)
+**xCORE 2.2.4** · **Starsector 0.98.5a-RC10** · **Java 28**
 
-Smoother large battles in [Starsector](https://fractalsoftworks.com/). xCORE runs ship and fighter AI, and automatic weapon targeting, on several CPU cores. The unmodified game does all of this on one. It needs no other mods and no changes to the launcher.
+xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion.
 
-[Install](#install) · [Recommended](#recommended-with-xcore) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Speed](#speed) · [Questions](#questions)
+[Install](#install) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
 
 ## Install
 
-You need [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10**. The launcher shows your version. xCORE changes the code of this exact version and is meant to stay off on any other.
+Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28**. The tested launch setup uses Mikohime and Fast Rendering 1.1.1. Older Java runtimes cannot load this build.
 
 1. With Starsector closed, extract the ZIP into the game's `mods` folder. Check that `mods/xCORE/mod_info.json` exists.
 2. Enable **xCORE** in the launcher and start the game.
 
-When upgrading, back up your settings, replace the old `xCORE` folder and reapply any custom values to the new settings file. Keep a backup of your `saves` folder.
+When upgrading, keep `xCORE/profiles/` and back up your settings. If your mod manager replaces the entire folder, copy `profiles/` back after installing. Reapply custom settings to the new settings file. Keep a backup of your `saves` folder.
 
 ## Recommended with xCORE
 
-xCORE works on its own. These speed up other parts of the game, and it has been tested together with all three:
+These projects cover other parts of the game.
 
 | | What it helps with |
 | --- | --- |
@@ -27,28 +27,62 @@ xCORE works on its own. These speed up other parts of the game, and it has been 
 
 They are made by other people. Follow the install steps on their own pages, and pick downloads for your Starsector version.
 
+## Campaign
+
+- xCORE calculates fleet sensor cutoffs, circular orbit directions and producer and consumer shares. Large batches use multiple CPU threads.
+- It skips unrelated fleet pairs, unreachable jump points and empty memory updates. It totals faction trade shares in one pass.
+- Map selection, comm-relay system distances and nearby system, market and fleet searches can share distance calculations between the CPU and CUDA. The game still decides visibility, selection, range and ties.
+- Mod callbacks, battle initiation, economic changes and fast-forward ticks stay in game order. Workers receive numbers copied from the game.
+
+CUDA starts automatically when supported. It needs an NVIDIA driver and Java native access. Mikohime can supply `--enable-native-access=ALL-UNNAMED`. Look for `XCORE CUDA` in the launcher output. With CUDA disabled, unavailable or late, the CPU handles the calculation. No CUDA toolkit is required.
+
+## Adaptive GPU routing
+
+By default, xCORE compares CPU-only time with the time to split a real batch between CPU and CUDA. This includes queueing, transfers, waiting and copying results. It learns separately for combat grids, range checks, distances, squared distances and AoTD trade matching. Each operation can use CUDA at some sizes and the CPU at others.
+
+xCORE remembers its choices in `xCORE/profiles/` inside the mod. Each machine and CPU configuration has its own file. Changed measurements are saved every 30 seconds and on normal shutdown. A different GPU, CUDA driver API version or CPU budget starts a separate profile. Switching back restores the earlier one.
+
+During play, xCORE periodically checks its choices as the workload changes. A busy GPU leaves the call on the CPU. A missed deadline puts that size back on the CPU immediately. An unreadable profile or read-only mod folder still allows learning in memory. To reset learning, close the game and move `profiles/` out of the mod. With `xcoreCombatCudaThreshold` at its default, set `xcoreAdaptiveCuda` to `false` and restart to use all the original 2.2.1 limits.
+
+## Combat grids and range searches
+
+- Starsector builds grids to find nearby ships, missiles, asteroids and other objects. xCORE calculates the occupied cells in batches. The engine checks the current coordinates and size before using each result. It keeps control of insertion order, collision responses and damage.
+- xCORE also filters lists for six LazyLib 3.0.0 range searches and five searches each in compatible builds of Ship and Weapon Pack, Underworld and NSP. The original methods still perform their final checks. Other mods calling these utilities inherit the change automatically.
+- Small lists can briefly use CUDA during learning. When the CPU wins, lists below 512 entries return to their original iterators between checks. Larger lists keep CPU batching.
+- The adapters work in memory. The mods are optional. Unrecognized utility builds keep their original searches. Look for `XCORE combat grids` and `XCORE batched ranges` in the console to see which hooks loaded.
+
+## Calculations in other mods
+
+These hooks load automatically for recognized builds. They require no changes to mod files. A changed class or an incompatible loader keeps the original method.
+
+- **Ashes of the Domain** uses a separate supply and demand list for each commodity in internal trade. xCORE matches those lists in parallel, then records transfers in the original order. AoTD still sorts markets, handles saves, runs contracts and chooses external trading partners. The supported AoTD builds are unofficial forks of Kaysaar's mods.
+- **Industrial Evolution** can batch distances in fleet, artillery, sensor, fog, market and system searches. **Exiled Sector** can use the same path for obstacle clearance, combat effects and fleet searches.
+- **Random Assortment of Things** selects the nearest eligible neural shard in a single pass, retaining the first ship on ties. **Underworld** keeps its mine placement randomness and checks clearance against the live positions.
+- [Mod coverage](docs/MODS.md) lists the compatible classes by project. The number of calls, list size and available workers determine how much runs in parallel.
+
 ## Threads
 
-**You don't need to set anything.** In your first large battle xCORE times 1, 2, 3, 4, 6 and 8 threads, as many as suit your CPU, and keeps the smallest number that is close to the fastest. It checks again now and then. A short message in battle shows the result, for example:
+Leave the defaults to use the logical processors Java reports at launch. A machine with 12 available processors can run up to 12 threads, including the game thread. A machine with 24 can run up to 24. Smaller tasks use fewer. With only one processor the game keeps its original calculation paths.
 
-`xCORE on: 6 threads (chosen automatically, ship AI 2.6 ms instead of 10.4 ms per frame)`
+Edit `mods/xCORE/data/config/settings.json` and restart the game.
 
-To choose yourself, change `xcoreThreads` in `mods/xCORE/data/config/settings.json` and restart the game:
-
-| Your CPU | Try |
-| --- | --- |
-| 2 cores | 2 |
-| 4 cores | 3 or 4 |
-| 6 cores | 4 to 6 |
-| 8 cores or more | 6 to 8 |
-
-Count cores, not threads. Windows shows both in Task Manager under Performance > CPU. `0` is automatic and `1` turns xCORE off. Set `xcoreShowStatus` to `false` to hide the message.
+| Setting | Default | Other choices |
+| --- | --- | --- |
+| `xcoreThreads` | `0` uses all available processors | `1` disables xCORE, `-1` enables adaptive combat tuning, `2` or higher selects a fixed thread count |
+| `xcoreThreadLimit` | `0` adds no cap | A positive number limits the combined game thread, CPU workers, active mod jobs and CUDA submissions |
+| `xcoreCampaignThreads` | `0` follows the combat limit or uses available processors with adaptive tuning | `1` disables campaign patches, `2` or higher selects a campaign limit |
+| `xcoreCuda` | `true` | `false` keeps all calculations on the CPU |
+| `xcoreAdaptiveCuda` | `true` learns from timed batches | `false` restores fixed limits, including 512 points for distances |
+| `xcoreCombatCudaThreshold` | `-1` follows adaptive routing | `0` restores 2,048 for grids and 4,096 for range searches. Positive values force a common minimum for those two operations only. |
+| `xcoreShowStatus` | `true` | `false` hides the combat message |
 
 ## Background jobs for other mods
 
-**xCORE 1.1.0 includes Jobs API 1.** Players only need to install and enable xCORE. Each mod chooses which calculations to send to it.
+**xCORE 2.2.4 includes Jobs API 1.** Players only need to install and enable xCORE. Each mod chooses which calculations to send to it.
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
+
+Use [`XCoreJobs.trySubmitDistances`](docs/JOBS.md#submission-and-completion) to send coordinate batches through the same CPU and CUDA path as campaign searches.
 
 1. On the game thread, copy the data the calculation needs and call `XCoreJobs.trySubmit(modId, task, success, failure)`. It returns an `Optional<Job>`. Keep the handle if present. If empty, calculate locally or defer the work.
 2. A worker runs the task on the immutable copy. Keep access to Starsector objects, the UI and rendering on the game thread.
@@ -66,14 +100,14 @@ Edit `mods/xCORE/data/config/settings.json` and restart the game.
 
 | Setting | What it controls |
 | --- | --- |
-| `xcoreJobThreads` | `0` uses up to two workers. Use `-1` to disable jobs or a positive number to request up to eight. xCORE reserves one logical processor from the configured thread count for the game. |
+| `xcoreJobThreads` | `0` shares available capacity. Use `-1` to disable jobs or a positive number to limit workers. xCORE reserves one logical processor from the configured thread count for the game. |
 | `xcoreCombatJobs` | `true` runs one combat job at a time. Set it to `false` to disable new jobs in combat. Campaign calculations already running can finish in the background. |
 
-Setting `xcoreThreads` to `1` disables both features. On RC10 the jobs API can still work if the AI patch cannot load. The limits apply to participating mods. They do not restrict threads created by other mods.
+Setting `xcoreThreads` to `1` disables all three CPU features. On RC10 the jobs API can still work if the AI patch cannot load. The limits apply to participating mods. They do not restrict threads created by other mods.
 
-## Speed
+## Earlier combat results
 
-Time for one simulation step in heavy fighting, on an Intel i7-8700 with 6 threads:
+Earlier builds recorded these times for one simulation step in heavy fighting on an Intel i7-8700 with 6 threads.
 
 | Battle | Without xCORE | With xCORE |
 | --- | ---: | ---: |
@@ -85,10 +119,10 @@ Drawing comes on top of that. Small battles barely change.
 ## Questions
 
 **What stays on one core?**
-Movement, collisions, damage, missiles, drawing, AI added by other mods, and ships whose ship system or phase cloak comes from a mod.
+Movement, collision responses, damage, missile behavior, drawing, AI added by other mods, and ships whose ship system or phase cloak comes from a mod.
 
 **Does it work with Fast Rendering, Mikohime's Java 28, AFAP, PatchLib and VRAM Optimizer?**
-It has been tested together with all of them. None of them is required.
+Java 28 is required. The automated checks load Fast Rendering. A full campaign with all of these mods needs separate in-game testing.
 
 **Can I add or remove it during a campaign?**
 It stores nothing in saves.

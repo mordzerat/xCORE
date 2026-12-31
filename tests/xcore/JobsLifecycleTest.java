@@ -33,6 +33,7 @@ public class JobsLifecycleTest {
     }
 
     public static void main(String[] args) throws InterruptedException {
+        System.setProperty("xcore.status", "test: agent already loaded");
         Global.setSettings(stub(SettingsAPI.class, (proxy, method, values) -> switch (method.getName()) {
             case "getCurrentState" -> state;
             case "getGameVersion" -> "0.98.5a-RC10";
@@ -56,6 +57,17 @@ public class JobsLifecycleTest {
         plugin.onGameLoad(true);
         assert scripts.size() == 1 && scripts.get(0).runWhilePaused();
         scripts.get(0).advance(0);
+        float[] xs = {3, -5}, ys = {4, 12};
+        var distances = new ArrayList<float[]>();
+        XCoreJobs.trySubmitDistances("batch", xs, ys, 0, 0, 1, distances::add,
+                e -> { throw new AssertionError(e); }).orElseThrow();
+        xs[0] = ys[1] = 100;
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (distances.isEmpty() && System.nanoTime() < deadline) {
+            scripts.get(0).advance(0);
+            Thread.sleep(1);
+        }
+        assert distances.size() == 1 && java.util.Arrays.equals(distances.get(0), new float[]{5, 13});
         XCoreJobs.Job prior = submit("prior");
         plugin.onDevModeF8Reload();
         assert prior.isCancelled() && scripts.size() == 1;

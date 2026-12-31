@@ -1,13 +1,30 @@
 {
-  # Threads used for ship AI, counting the game's own. Restart the game after changing this.
-  # 0 = automatic (recommended). xCORE times the options in your first large battle and keeps the best one.
-  # 1 = off.
-  # To choose yourself, go by your number of CPU cores (not threads):
-  #   2 cores: 2    4 cores: 3 or 4    6 cores: 4 to 6    8 or more: 6 to 8
+  # Threads including the game thread. 0 = all available at launch, 1 = off.
+  # Set a fixed total with 2 or higher. -1 opts into adaptive combat tuning.
   "xcoreThreads": 0,
 
-  # Shared background jobs for mods. 0 = automatic (up to two), -1 = disabled.
-  # Positive values request up to eight workers. Leave one CPU thread for the game.
+  # Total CPU budget for xCORE, including the game thread and active mod jobs.
+  # 0 uses the processor count reported by Java.
+  "xcoreThreadLimit": 0,
+
+  # Campaign calculations. 0 = inherit xcoreThreads, 1 = disable campaign patches.
+  # 2 or higher overrides the campaign total. xcoreThreads = 1 disables everything.
+  "xcoreCampaignThreads": 0,
+
+  # Use CUDA for distance, combat grid, range and AoTD internal trade batches.
+  "xcoreCuda": true,
+
+  # Learn whether CUDA saves time for each operation and batch size on this machine.
+  # Timing profiles in this mod's profiles folder carry over to the next launch.
+  # false restores the original fixed transfer limits unless overridden below.
+  "xcoreAdaptiveCuda": true,
+
+  # -1 follows xcoreAdaptiveCuda. Positive values force a minimum for combat only.
+  # 0 restores the 2.2.1 limits of 2048 grid objects and 4096 range candidates.
+  "xcoreCombatCudaThreshold": -1,
+
+  # Shared background jobs for mods. 0 = automatic, -1 = disabled.
+  # Positive values limit workers. One thread is reserved for the game.
   "xcoreJobThreads": 0,
   # Allow one background worker during battles. Disable if battles are CPU limited.
   "xcoreCombatJobs": true,

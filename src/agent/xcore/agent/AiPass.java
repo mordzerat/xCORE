@@ -41,14 +41,15 @@ public final class AiPass {
     static final boolean STRESS = Boolean.getBoolean("xcore.stress");
 
     static void enable(int threads) {
-        int processors = Runtime.getRuntime().availableProcessors();
-        fixed = threads <= 0 ? 0 : Math.min(threads, processors);
+        int processors = Agent.processors;
+        fixed = threads < 0 ? 0 : threads == 0 ? processors : Math.min(threads, processors);
         tuner = new Tuner(processors);
         if (fixed == 1 || processors < 2) { status("off: this computer has one processor"); return; }
         workers = new Thread[(fixed > 0 ? fixed : tuner.steps[tuner.steps.length - 1]) - 1];
         ticket = new AtomicIntegerArray(workers.length);
         enabled = true;
-        status(fixed > 0 ? "on: " + fixed + " threads (set by you)" : "on: " + tuner.chosen + " threads, measuring in the next large battle");
+        status(fixed > 0 ? "on: " + fixed + " threads" + (threads == 0 ? " (all available)" : " (set by you)")
+                         : "on: " + tuner.chosen + " threads, measuring in the next large battle");
     }
 
     /** The mod reads this to tell the player what is going on. */
@@ -150,6 +151,11 @@ public final class AiPass {
 
     /** Runs every task on this thread and the given number of helpers, and returns when all are finished. */
     static void runAll(int helpers) {
+        helpers = Agent.reserve(helpers);
+        try { runReserved(helpers); } finally { Agent.release(helpers); }
+    }
+
+    private static void runReserved(int helpers) {
         next.set(0);
         pass++;
         View.running = true;
