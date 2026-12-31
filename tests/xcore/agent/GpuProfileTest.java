@@ -48,6 +48,30 @@ public final class GpuProfileTest {
             GpuRouter.DISTANCE.band(1382).record(false, 13_000);
         }
         byte[] saved = state();
+        String property = "com.fs.starfarer.settings.paths.saves";
+        String original = System.getProperty(property);
+        try {
+            Path saves = root.resolve("saves");
+            System.setProperty(property, saves.toString());
+            Path target = GpuProfile.directory();
+            assert target.equals(saves.toAbsolutePath().resolve("common").resolve("xCORE"));
+            byte[] legacy = Files.readAllBytes(file);
+            restore(empty);
+            try (var moved = new GpuProfile(target, key)) {
+                assert moved.load(dir) == 5;
+                assert Arrays.equals(saved, state());
+            }
+            assert Arrays.equals(legacy, Files.readAllBytes(file));
+            assert Files.isRegularFile(target.resolve(file.getFileName()));
+            restore(empty);
+            try (var reopened = new GpuProfile(target, key)) {
+                assert reopened.load(root.resolve("missing")) == 5;
+                assert Arrays.equals(saved, state());
+            }
+        } finally {
+            if (original == null) System.clearProperty(property);
+            else System.setProperty(property, original);
+        }
         restore(empty);
         try (var second = new GpuProfile(dir, key)) {
             assert second.load() == 5;

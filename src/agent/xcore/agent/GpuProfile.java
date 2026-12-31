@@ -34,7 +34,7 @@ final class GpuProfile implements AutoCloseable {
         return HexFormat.of().formatHex(digest.digest(config.getBytes(StandardCharsets.UTF_8)));
     }
 
-    static Path directory() throws Exception {
+    static Path legacyDirectory() throws Exception {
         // Resolve from the loaded agent, independent of the launcher's working directory.
         Path jar = Path.of(GpuProfile.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         Path agent = jar.getParent();
@@ -43,6 +43,16 @@ final class GpuProfile implements AutoCloseable {
         Path directory = agent.getParent().resolve("profiles");
         if (Files.isSymbolicLink(directory)) throw new IOException("profile directory is a link");
         return directory;
+    }
+
+    static Path directory() throws Exception {
+        // AFAP fingerprints files in mods. Updating a routing profile there
+        // invalidates the entire startup snapshot on the next launch.
+        String saves = System.getProperty("com.fs.starfarer.settings.paths.saves");
+        if (saves == null || saves.isBlank()) return legacyDirectory();
+        Path folder = Path.of(saves).toAbsolutePath().normalize().resolve("common").resolve("xCORE");
+        if (Files.isSymbolicLink(folder)) throw new IOException("profile directory is a link");
+        return folder;
     }
 
     private static void status(String text) {
@@ -54,7 +64,7 @@ final class GpuProfile implements AutoCloseable {
         try {
             String id = key(driver.profileDevice(), Agent.processors, AiPass.fixed, CampaignWork.limit());
             GpuProfile profile = new GpuProfile(directory(), id);
-            profile.load();
+            profile.load(legacyDirectory());
             profile.writer = Executors.newSingleThreadScheduledExecutor(r -> Thread.ofPlatform().daemon()
                     .inheritInheritableThreadLocals(false).name("xCORE-profile").unstarted(r));
             profile.writer.scheduleWithFixedDelay(profile::checkpoint, 30, 30, TimeUnit.SECONDS);
@@ -82,8 +92,15 @@ final class GpuProfile implements AutoCloseable {
     }
 
     int load() throws IOException {
+        return load(null);
+    }
+
+    int load(Path legacy) throws IOException {
         int loaded = 0;
-        try (InputStream input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+        Path source = file;
+        if (legacy != null && Files.notExists(file, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(legacy))
+            source = legacy.resolve(file.getFileName());
+        try (InputStream input = Files.newInputStream(source, LinkOption.NOFOLLOW_LINKS)) {
             byte[] bytes = input.readNBytes(MAX_BYTES + 1);
             if (bytes.length < 8 || bytes.length > MAX_BYTES) throw new IOException("invalid length");
             byte[] body = Arrays.copyOf(bytes, bytes.length - Integer.BYTES);
@@ -98,7 +115,7 @@ final class GpuProfile implements AutoCloseable {
         } catch (IOException | SecurityException invalid) {
             status("ignored unreadable or incompatible profile");
         }
-        previous = snapshot();
+        previous = loaded > 0 && !source.equals(file) ? null : snapshot();
         return loaded;
     }
 
@@ -109,7 +126,7 @@ final class GpuProfile implements AutoCloseable {
             if (Arrays.equals(previous, body)) return;
             Path directory = file.getParent();
             if (Files.isSymbolicLink(directory)) throw new IOException("profile directory is a link");
-            if (!Files.isDirectory(directory)) Files.createDirectory(directory);
+            if (!Files.isDirectory(directory)) Files.createDirectories(directory);
             Path temp = Files.createTempFile(file.getParent(), "routing-", ".tmp");
             try {
                 try (var out = new DataOutputStream(Files.newOutputStream(temp))) {

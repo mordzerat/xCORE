@@ -34,12 +34,17 @@ public final class GpuProfileLaunchTest {
         Arrays.fill(y, 4);
         int used = 0;
         boolean reprobed = false;
-        for (int i=0; i<(launch == 2 ? 1050 : 16); i++) {
+        // A restored GPU route can miss a deadline at the end of its 256-call
+        // interval. That starts a fresh 1,024-call CPU interval before probing.
+        int attempts = launch == 2 ? 256 + 1024 + 2 * GpuRouter.Band.SAMPLES + 1 : 16;
+        for (int i=0; i<attempts; i++) {
             Arrays.fill(result, -1);
             if (SpatialWork.distances(x, y, result, n, 0, 0, 1)) used++;
             for (float v : result) assert v == 5;
-            if (launch == 2 && i > 50 && GpuRouter.DISTANCE.band(n).status().startsWith("sampling"))
-                reprobed = true;
+            if (launch == 2 && i > 50) {
+                if (GpuRouter.DISTANCE.band(n).status().startsWith("sampling")) reprobed = true;
+                else if (reprobed) break; // Persist a settled choice for launch 3.
+            }
         }
         assert launch != 2 || reprobed : "did not resample after restoring";
         assert GpuRouter.summary().contains("DISTANCE[1024]");

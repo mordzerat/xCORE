@@ -4,7 +4,7 @@
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion.
 
-[Install](#install) · [Settings](#settings) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+[Install](#install) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
 
 ## Changes in 2.4.0-rc.1
 
@@ -36,15 +36,15 @@ Thanks to [Oddisz (@andrzejsokolowski)](https://github.com/andrzejsokolowski) fo
 
 Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28**. Older Java runtimes cannot load this build. Fast Rendering, LunaLib and LazyLib are optional.
 
-1. With Starsector closed, extract the ZIP into the game's `mods` folder. Check that `mods/xCORE/mod_info.json` exists.
+1. With Starsector closed, extract the xCORE package into the game's `mods` folder. For the current preview, [download the main branch](https://github.com/mordzerat/xCORE/archive/refs/heads/main.zip) and rename the extracted `xCORE-main` folder to `xCORE`. The compiled JARs are included. Check that `mods/xCORE/mod_info.json` exists.
 2. With Fast Rendering, keep its normal launch options. Without FR on the stock RC10 game JAR, add `-javaagent:../mods/xCORE/agent/xCORE-agent.jar` to the JVM options when launching from `starsector-core`. This optional startup step normalizes invalid RC10 field and method names in memory before Java 28 loads them. Remove the option before deleting the mod or switching to FR.
 3. Enable **xCORE** in the launcher and start the game.
 
-When upgrading, keep `xCORE/profiles/` and back up your settings. If your mod manager replaces the entire folder, copy `profiles/` back after installing. Reapply custom JSON values before the first launch with LunaLib. Keep a backup of your `saves` folder.
+When upgrading from 2.3.0, keep `mods/xCORE/profiles/` for the first launch so xCORE can import matching GPU measurements. Back up your saves and reapply custom JSON values before the first launch with LunaLib.
 
 ## Settings
 
-With [LunaLib](https://github.com/Lukas22041/LunaLib/releases) and its dependency [LazyLib](https://github.com/LazyWizard/lazylib/releases) enabled, press **F2** in the campaign or open **Mod Settings** during character creation. Select **xCORE**.
+With [LunaLib 2.1.0](https://github.com/Lukas22041/LunaLib/releases/tag/2.1.0) and its dependency [LazyLib 3.0](https://github.com/LazyWizard/lazylib/releases/tag/3.0) enabled, press **F2** in the campaign or open **Mod Settings** during character creation. Select **xCORE**.
 
 | Tab | Controls | Applies |
 | --- | --- | --- |
@@ -62,17 +62,22 @@ Leave **Adaptive** selected to let combat AI tune its CPU use. Select **Fixed** 
 
 LunaLib starts with your values from `mods/xCORE/data/config/settings.json`. It stores your choices separately in `saves/common/LunaSettings/xcore.json.data` across campaigns and mod updates. **Reset** in the menu restores the current JSON defaults when you save. Without LunaLib, xCORE reads the JSON file directly.
 
-## Recommended with xCORE
+## Tested versions
 
-These projects cover other parts of the game.
+**Required for xCORE 2.4.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
 
-| | What it helps with |
-| --- | --- |
-| [Mikohime](https://github.com/GaiusCassiusL/Starsector_Mikohime-Unofficial-Java28-Configurator) | Runs the game on a newer Java with tuned settings |
-| [Fast Rendering (FR)](https://github.com/cyrrp/starsector-render) | Drawing, which xCORE leaves alone |
-| [VRAM Optimizer](https://github.com/DeCEll-1/VramOptimizer) | Uses less graphics memory, which matters with many mods |
+| Project and build | What it adds | What was checked |
+| --- | --- | --- |
+| [Mikohime 1.1.0](https://github.com/GaiusCassiusL/Starsector_Mikohime-Unofficial-Java28-Configurator/releases/tag/v1.1.0) | Unofficial Java 28 configurator by GaiusCassiusL | Windows launcher configuration and startup |
+| [Fast Rendering 1.2.0-rc.3 · mordzerat fork](https://github.com/mordzerat/starsector-render) | Optional GPU batching, atlas, FPS controls and visual presets | Windowed startup and [carrier benchmarks](https://github.com/mordzerat/starsector-render/blob/main/tools/benchmark/README.md) |
+| [LunaLib 2.1.0](https://github.com/Lukas22041/LunaLib/releases/tag/2.1.0) + [LazyLib 3.0](https://github.com/LazyWizard/lazylib/releases/tag/3.0) | In-game settings. LazyLib reports 3.0.0 in the launcher | Settings tests and combat presets |
+| [AFAP 0.5.1](https://github.com/cyrrp/AFAP/releases/tag/v0.5.1) | Startup cache | See [FR startup notes](https://github.com/mordzerat/starsector-render#tested-versions) |
+| [VRAM Optimizer 1.0.51](https://github.com/DeCEll-1/VramOptimizer/releases/tag/v1.0.51) | Texture memory management | Loaded in the 37-mod title test |
+| [PatchLib 1.1.2](https://github.com/Lukas22041/PatchLib/releases/tag/1.1.2), [MagicLib 1.6.4](https://github.com/MagicLibStarsector/MagicLib/releases/tag/1.6.4) and [GraphicsLib 1.12.4](https://fractalsoftworks.com/forum/index.php?topic=10982.0) | Libraries for other mods | Loaded in the same title test |
 
-They are made by other people. Follow the install steps on their own pages, and pick downloads for your Starsector version.
+The [cyrrp FR 1.1.1 release](https://github.com/cyrrp/starsector-render/releases/tag/v1.1.1) works with xCORE's CPU features. For **Combat visuals** and the new HUD switches, use the **mordzerat FR fork** above. After changing Mikohime settings, verify the FR version in the startup log. Keep the existing launcher options when updating FR.
+
+See [mod coverage and exact fork links](docs/MODS.md) for the unofficial Kaysaar forks, Exiled Sector and the other projects used during testing. The title test checked startup. It does not establish full campaign compatibility. Prepatcher was absent from these tests.
 
 ## Campaign
 
@@ -87,9 +92,9 @@ CUDA starts automatically when supported. It needs an NVIDIA driver and Java nat
 
 By default, xCORE compares CPU-only time with the time to split a real batch between CPU and CUDA. This includes queueing, transfers, waiting and copying results. It learns separately for combat grids, range checks, distances, squared distances and AoTD trade matching. Each operation can use CUDA at some sizes and the CPU at others.
 
-xCORE remembers its choices in `xCORE/profiles/` inside the mod. Each machine and CPU configuration has its own file. Changed measurements are saved every 30 seconds and on normal shutdown. A different GPU, CUDA driver API version or CPU budget starts a separate profile. Switching back restores the earlier one.
+xCORE remembers its choices in `saves/common/xCORE/` when the launcher supplies the saves path. This keeps measurement updates out of AFAP's mod fingerprint. Launchers without a saves path still use `mods/xCORE/profiles/`. Changed measurements are saved every 30 seconds and on normal shutdown. A different GPU, CUDA driver API version or CPU budget starts a separate profile. Switching back restores the earlier one.
 
-During play, xCORE periodically checks its choices as the workload changes. A busy GPU leaves the call on the CPU. A missed deadline puts that size back on the CPU immediately. An unreadable profile or read-only mod folder still allows learning in memory. To reset learning, close the game and move `profiles/` out of the mod. With `xcoreCombatCudaThreshold` at its default, set `xcoreAdaptiveCuda` to `false` and restart to use all the original 2.2.1 limits.
+During play, xCORE periodically checks its choices as the workload changes. A busy GPU leaves the call on the CPU. A missed deadline puts that size back on the CPU immediately. An unreadable profile or read-only directory still allows learning in memory. To reset learning, close the game and move the `routing-*.bin` files out of both profile folders. With `xcoreCombatCudaThreshold` at its default, set `xcoreAdaptiveCuda` to `false` and restart to use all the original 2.2.1 limits.
 
 ## Combat grids and range searches
 
@@ -168,8 +173,8 @@ Drawing comes on top of that. Small battles barely change.
 **What stays on one core?**
 Movement, collision responses, damage, missile behavior, drawing, AI added by mods, ships with modded systems, custom autofire plugins or weapon range listeners, and their wing or station groups.
 
-**Does it work with Fast Rendering, Mikohime's Java 28, AFAP, PatchLib and VRAM Optimizer?**
-Java 28 is required. The automated checks load Fast Rendering. A full campaign with all of these mods needs separate in-game testing.
+**Why are the visual presets missing?**
+Check the [tested versions](#tested-versions). The presets require the FR fork and the LunaLib menu. Without FR, the same xCORE build still handles CPU work and optional CUDA calculations.
 
 **Can I add or remove it during a campaign?**
 It stores nothing in saves.
