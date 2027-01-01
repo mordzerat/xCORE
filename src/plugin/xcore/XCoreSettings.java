@@ -5,7 +5,8 @@ import java.util.function.BooleanSupplier;
 
 /** The agent and the job queue must use the same CPU budget, even if jobs start after a settings edit. */
 record XCoreSettings(int threads, int limit, int campaign, boolean cuda, boolean adaptiveCuda,
-                     int combatCuda, int jobThreads, boolean combatJobs, BooleanSupplier showStatus) {
+                     int combatCuda, int jobThreads, boolean combatJobs, boolean stagger, int staggerFrames, BooleanSupplier showStatus) {
+    static final int MIN_STAGGER = 3, MAX_STAGGER = 6;
     private static XCoreSettings active;
     private static boolean lunaMenu;
 
@@ -20,7 +21,9 @@ record XCoreSettings(int threads, int limit, int campaign, boolean cuda, boolean
         var defaults = new XCoreSettings(settings.getInt("xcoreThreads"), settings.getInt("xcoreThreadLimit"),
                 settings.getInt("xcoreCampaignThreads"), settings.getBoolean("xcoreCuda"),
                 settings.getBoolean("xcoreAdaptiveCuda"), settings.getInt("xcoreCombatCudaThreshold"),
-                settings.getInt("xcoreJobThreads"), settings.getBoolean("xcoreCombatJobs"), () -> status);
+                settings.getInt("xcoreJobThreads"), settings.getBoolean("xcoreCombatJobs"),
+                settings.getBoolean("xcoreStagger"), settings.getInt("xcoreStaggerFrames"), () -> status);
+        publishStagger(defaults.stagger(), defaults.staggerFrames());
         try {
             if (settings.getModManager().isModEnabled("lunalib")) {
                 var configured = LunaConfig.load(defaults);
@@ -42,6 +45,11 @@ record XCoreSettings(int threads, int limit, int campaign, boolean cuda, boolean
             lunaMenu = false;
             Global.getLogger(XCoreSettings.class).warn("xCORE could not dim inactive LunaSettings controls", e);
         }
+    }
+
+    /** The agent reads this before every AI pass, and the carrier benchmark before it deploys. */
+    static void publishStagger(boolean on, int frames) {
+        System.setProperty("xcore.stagger", Integer.toString(on ? Math.clamp(frames, MIN_STAGGER, MAX_STAGGER) : 0));
     }
 
     String agentOptions(String version) {

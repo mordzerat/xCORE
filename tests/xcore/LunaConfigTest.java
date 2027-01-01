@@ -42,6 +42,7 @@ public class LunaConfigTest {
                 case "xcoreCampaignThreads" -> 4;
                 case "xcoreCombatCudaThreshold" -> 7168;
                 case "xcoreJobThreads" -> 2;
+                case "xcoreStaggerFrames" -> 4;
                 default -> throw new AssertionError(a[0]);
             };
             case "getBoolean" -> false;
@@ -92,6 +93,9 @@ public class LunaConfigTest {
             assert LunaMenu.enabled("xcoreCombatCudaThreshold", values) == mode.equals("Custom");
             assert LunaMenu.enabled("xcoreAdaptiveCuda", values);
         }
+        assert LunaMenu.enabled("xcoreStagger", values) && !LunaMenu.enabled("xcoreStaggerFrames", values);
+        values.put("xcoreStagger", true);
+        assert LunaMenu.enabled("xcoreStaggerFrames", values);
         values.put("xcoreCuda", false);
         assert !LunaMenu.enabled("xcoreAdaptiveCuda", values);
         assert !LunaMenu.enabled("xcoreCombatCudaMode", values);
@@ -109,6 +113,7 @@ public class LunaConfigTest {
         values.put("xcoreThreadLimit", 1);
         assert LunaMenu.enabled("xcoreThreadLimit", values) && LunaMenu.enabled("xcoreLimitEnabled", values);
         assert !LunaMenu.enabled("xcoreCampaignMode", values) && !LunaMenu.enabled("xcoreCuda", values);
+        assert !LunaMenu.enabled("xcoreStagger", values) && !LunaMenu.enabled("xcoreStaggerFrames", values);
         values.put("xcoreThreadMode", "Off");
         assert !LunaMenu.enabled("xcoreThreadLimit", values) && !LunaMenu.enabled("xcoreJobMode", values);
         assert LunaMenu.enabled("xcoreThreadMode", values) && LunaMenu.enabled("xcoreShowStatus", values);
@@ -119,6 +124,7 @@ public class LunaConfigTest {
         checkControls();
         if (args.length > 0 && args[0].equals("standalone")) {
             assert XCoreSettings.current().threads() == 6;
+            assert "0".equals(System.getProperty("xcore.stagger"));
             assert LunaSettingsLoader.getSettingsData().stream().noneMatch(f -> "Combat visuals".equals(f.getTab()));
             assert System.getProperty("fr.detail.menu") == null;
             System.out.println("Standalone LunaConfigTest passed");
@@ -146,6 +152,15 @@ public class LunaConfigTest {
         assert List.copyOf(tabs).equals(List.of("CPU", "GPU", "Background jobs", "Interface", "Combat visuals"));
         assert "ULTRA".equals(System.getProperty("fr.detail.menu"));
         assert !Boolean.getBoolean("fr.hud.menu.campaign") && Boolean.getBoolean("fr.hud.menu.combat");
+        assert "0".equals(System.getProperty("xcore.stagger"));
+        save("xcoreStagger", true);
+        assert "4".equals(System.getProperty("xcore.stagger"));
+        save("xcoreStaggerFrames", 6);
+        assert "6".equals(System.getProperty("xcore.stagger"));
+        save("xcoreStaggerFrames", 60);
+        assert "6".equals(System.getProperty("xcore.stagger"));
+        save("xcoreStagger", false);
+        assert "0".equals(System.getProperty("xcore.stagger"));
         save("xcoreHudCampaign", true, "xcoreHudCombat", false, "xcoreHudHardware", true);
         assert Boolean.getBoolean("fr.hud.menu.campaign") && !Boolean.getBoolean("fr.hud.menu.combat");
         assert Boolean.getBoolean("fr.hud.menu.hardware");

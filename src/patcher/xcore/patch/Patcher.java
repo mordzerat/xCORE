@@ -63,7 +63,9 @@ public class Patcher implements ClassFileTransformer {
                     expect(guard(n, m -> m.name.equals("getList") && m.desc.equals("(Ljava/lang/Class;)Ljava/util/List;"), true) == 1, "object lists");
                 }
                 case C + "CombatFleetManager" -> CombatHooks.members(n);
-                case C + "ai/attack/AttackAIModule" -> CombatHooks.retry(n);
+                case C + "ai/attack/AttackAIModule" -> { CombatHooks.retry(n); CombatHooks.evaluation(n); }
+                case C + "ai/D" -> CombatHooks.timer(n, "(F)L" + C + "ai/D$o;");
+                case C + "ai/Object" -> CombatHooks.timer(n, "(FL" + C + "ai/D;Lorg/lwjgl/util/vector/Vector2f;Lorg/lwjgl/util/vector/Vector2f;Z)V");
                 case AIM -> aim(n);
                 case APPROACH -> expect(changed, "maneuver scratch data");
                 case LISTENERS -> listeners(n);

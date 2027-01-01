@@ -14,6 +14,12 @@
   # 2 or higher overrides the campaign total. xcoreThreads = 1 disables everything.
   "xcoreCampaignThreads": 0,
 
+  # In large battles, spread the AI's target and threat evaluations over several combat updates.
+  # Ships still steer, shield and fire on every update. LunaLib applies changes without a restart.
+  "xcoreStagger": true,
+  # 3 to 6 updates. An evaluation runs at most this many updates minus one later than usual.
+  "xcoreStaggerFrames": 4,
+
   # Use CUDA for distance, combat grid, range and AoTD internal trade batches.
   "xcoreCuda": true,
 

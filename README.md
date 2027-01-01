@@ -6,6 +6,24 @@ xCORE shares CPU time between campaign calculations, combat AI, automatic weapon
 
 [Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Divisions](#divisions-command-and-control) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
 
+## Unreleased
+
+These changes are on `main` and are not in the 2.5.0-rc.1 ZIP.
+
+**Stagger heavy AI work** spreads target and threat evaluations over 3 to 6 combat updates when at least 16 AI groups are active. Ships still steer, shield and fire on every update, and an evaluation runs at most 0.17 seconds late. It is on by default at 4. Change it on the **CPU** tab of the [settings menu](#settings), where it applies on save.
+
+The [carrier benchmark](#carrier-benchmark) deploys each stage over the same number of updates and starts its timer once the fleet is complete.
+
+In short 2,000 DP title-screen battles on a 6-core, 12-thread CPU with Fast Rendering:
+
+| | Off, 3 runs | 4 updates, 2 runs | 6 updates, 2 runs |
+| --- | --- | --- | --- |
+| Slowest opening frame | 611–707 ms | 284–388 ms | 190–198 ms |
+| FPS in the first 3 seconds | 7–9 | 10–11 | 10–13 |
+| FPS after 10 seconds | 11–13 | 11–12 | 10–13 |
+
+Most of the opening gain comes from spreading the benchmark's own deployment. Fleets you deploy yourself still arrive in one frame.
+
 ## Changes in 2.5.0-rc.1
 
 Mods that wrap the game's ship AI can now [split their AI step](docs/DEVELOPMENT.md#split-ai-for-other-mods). The game's own AI runs on the workers and the mod's code stays on the game thread. Before, xCORE kept the whole ship on one core.
@@ -73,7 +91,7 @@ With [LunaLib 2.1.0](https://github.com/Lukas22041/LunaLib/releases/tag/2.1.0) a
 
 | Tab | Controls | Applies |
 | --- | --- | --- |
-| CPU | Combat AI mode, total thread limit and campaign threads | After restart |
+| CPU | Combat AI mode, total thread limit, campaign threads and staggering of heavy AI work | After restart. Staggering applies on save |
 | GPU | CUDA, adaptive routing and combat batch size | After restart |
 | Background jobs | Worker limit and jobs during combat | After restart |
 | Interface | Combat status messages and, with compatible FR, FPS / Idle in combat, FPS / Idle in campaign and hardware readings | On save |
@@ -172,6 +190,8 @@ Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/co
 | `xcoreCuda` | `true` | `false` keeps all calculations on the CPU |
 | `xcoreAdaptiveCuda` | `true` learns from timed batches | `false` restores fixed limits, including 512 points for distances |
 | `xcoreCombatCudaThreshold` | `-1` follows adaptive routing | `0` restores 2,048 for grids and 4,096 for range searches. Positive values force a common minimum for those two operations only. |
+| `xcoreStagger` | `true` | `false` evaluates every target and threat as soon as it is due |
+| `xcoreStaggerFrames` | `4` | `3` to `6` combat updates to spread those evaluations over |
 | `xcoreShowStatus` | `true` | `false` hides the combat message |
 
 ## Background jobs for other mods
@@ -226,7 +246,7 @@ Check the [tested versions](#tested-versions). The presets require the FR fork a
 It stores nothing in saves.
 
 **Do battles play out the same?**
-Ships can make decisions concurrently. In crowded battles, fighters and carriers can also take longer to retry an unsuccessful target search.
+Ships can make decisions concurrently. In crowded battles, fighters and carriers can also take longer to retry an unsuccessful target search. With **Stagger heavy AI work** on, a target or threat evaluation in a large battle can run up to five combat updates late, about 0.17 seconds. Steering, shields and firing still run on every update.
 
 **What if something goes wrong?**
 If one AI step fails, xCORE skips it. If that keeps happening, it switches itself off and the game carries on with its normal AI until you restart. Look for `xCORE` in `starsector-core/starsector.log`. On a game version it does not know, it is meant to stay off and say so.

@@ -95,7 +95,7 @@ if ($Test -or $Package) {
             if ($LASTEXITCODE) { throw "GPU profile launch $run failed" }
         }
     }
-    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','CombatCacheTest','PatchTest','SharedDataTest','SplitAiTest','CampaignTest')
+    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','CombatCacheTest','StaggerTest','PatchTest','SharedDataTest','SplitAiTest','CampaignTest')
     if ($TestMods) { $suite += 'ModTest' }
     foreach ($testName in $suite) {
         $useRenderer = $FastRendering -and $testName -in 'PatchTest','SharedDataTest','SplitAiTest','CampaignTest','ModTest'

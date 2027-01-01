@@ -85,7 +85,8 @@ public final class CarrierBenchmarkTest {
         mission.advance(.03f, List.of());
     }
 
-    private void run(int dp) throws Exception {
+    private void run(int dp, int updates) throws Exception {
+        System.setProperty("xcore.stagger", Integer.toString(updates));
         var entry = Class.forName("data.missions.xcorecarriers" + (dp == 0 ? "" : dp) + ".MissionDefinition");
         var definition = (MissionDefinitionPlugin)entry.getConstructor().newInstance();
         definition.defineMission(stub(MissionDefinitionAPI.class, (p,m,a) -> {
@@ -107,7 +108,16 @@ public final class CarrierBenchmarkTest {
         spawn(1);
         step(0);
         int[] stages = dp == 0 ? new int[]{800,1200,1600,2000} : new int[]{dp};
+        int before = 2;
         for (int size : stages) {
+            // Staggered fleets arrive over this many updates, evenly for both sides. The clock starts after the last one.
+            for (int i = 1; i < updates; i++) {
+                assert ships.size() > before && ships.size() < size / 10 : ships.size();
+                assert ships.stream().filter(s -> s.getOwner()==0).count() * 2 == ships.size();
+                before = ships.size();
+                step(3);
+            }
+            before = size / 10;
             assert ships.size() == size / 10 && protectedBattle && external;
             assert ships.stream().filter(s -> s.getOwner()==0).count() == size / 20;
             assert !suppress[0] && suppress[1];
@@ -132,7 +142,7 @@ public final class CarrierBenchmarkTest {
     }
 
     public static void main(String[] args) throws Exception {
-        for (int dp:new int[]{0,800,1200,1600,2000}) new CarrierBenchmarkTest().run(dp);
+        for (int dp:new int[]{0,800,1200,1600,2000}) for (int updates:new int[]{0,3,6}) new CarrierBenchmarkTest().run(dp, updates);
         StageTimer timer = new StageTimer(0);
         long t = StageTimer.WARMUP * StageTimer.SECOND;
         timer.advance(t, 0);

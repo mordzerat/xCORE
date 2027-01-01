@@ -28,6 +28,13 @@ final class LunaConfig {
         number("xcoreThreadLimit", "Total thread limit",
                 "Used only when the limit is enabled. Includes the game thread, workers and jobs. A limit of one disables xCORE.",
                 defaults.limit() > 0 ? defaults.limit() : processors, 1, processors, "CPU");
+        addBoolean(MOD, "xcoreStagger", "Stagger heavy AI work",
+                "In large battles, spread target and threat evaluations over several combat updates. Ships still steer, shield and fire on every update. Applies when you save.",
+                defaults.stagger(), "CPU");
+        number("xcoreStaggerFrames", "Stagger over updates",
+                "Higher is smoother and makes ships notice new targets slightly later, at most 0.17 s at 6. Applies when you save.",
+                Math.clamp(defaults.staggerFrames(), XCoreSettings.MIN_STAGGER, XCoreSettings.MAX_STAGGER),
+                XCoreSettings.MIN_STAGGER, XCoreSettings.MAX_STAGGER, "CPU");
         int campaign = defaults.campaign();
         addRadio(MOD, "xcoreCampaignMode", "Campaign calculations",
                 "[Inherit] follows the combat limit. With adaptive combat AI the full CPU budget is available. [Off] disables campaign patches.",
@@ -61,6 +68,7 @@ final class LunaConfig {
         if (Boolean.getBoolean("fr.detail.supported")) visualSettings();
         refresh(MOD);
         publishVisuals();
+        publishStagger(defaults.stagger(), defaults.staggerFrames());
 
         return configured(defaults, threads, campaign, threshold, jobs, status);
     }
@@ -115,9 +123,11 @@ final class LunaConfig {
                     case "Limited" -> number("xcoreJobThreads", 1, jobs);
                     case null, default -> jobs;
                 },
-                flag("xcoreCombatJobs", defaults.combatJobs()), () -> flag("xcoreShowStatus", status));
+                flag("xcoreCombatJobs", defaults.combatJobs()),
+                flag("xcoreStagger", defaults.stagger()), number("xcoreStaggerFrames", XCoreSettings.MIN_STAGGER, defaults.staggerFrames()),
+                () -> flag("xcoreShowStatus", status));
         if (!LunaSettings.hasSettingsListenerOfClass(StatusListener.class)) {
-            LunaSettings.addSettingsListener(new StatusListener(status));
+            LunaSettings.addSettingsListener(new StatusListener(status, defaults.stagger(), defaults.staggerFrames()));
         }
         return settings;
     }
@@ -137,6 +147,10 @@ final class LunaConfig {
         return value == null ? fallback : value;
     }
 
+    private static void publishStagger(boolean on, int frames) {
+        XCoreSettings.publishStagger(flag("xcoreStagger", on), number("xcoreStaggerFrames", XCoreSettings.MIN_STAGGER, frames));
+    }
+
     private static void publishVisuals() {
         if (!Boolean.getBoolean("fr.detail.supported")) return;
         System.setProperty("fr.hud.menu.combat", Boolean.toString(flag("xcoreHudCombat", true)));
@@ -153,11 +167,12 @@ final class LunaConfig {
         System.setProperty("fr.detail.menu", detail);
     }
 
-    private record StatusListener(boolean fallback) implements LunaSettingsListener {
+    private record StatusListener(boolean fallback, boolean stagger, int frames) implements LunaSettingsListener {
         @Override public void settingsChanged(String modID) {
             if (MOD.equals(modID)) {
                 XCoreStatus.setEnabled(flag("xcoreShowStatus", fallback));
                 publishVisuals();
+                publishStagger(stagger, frames);
             }
         }
     }

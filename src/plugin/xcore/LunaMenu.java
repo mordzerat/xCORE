@@ -64,7 +64,8 @@ final class LunaMenu {
             case "xcoreLimitEnabled" -> on;
             case "xcoreThreadLimit" -> on && capped;
             case "xcoreThreads" -> workers && "Fixed".equals(mode);
-            case "xcoreCampaignMode", "xcoreCuda", "xcoreJobMode" -> workers;
+            case "xcoreCampaignMode", "xcoreCuda", "xcoreJobMode", "xcoreStagger" -> workers;
+            case "xcoreStaggerFrames" -> workers && Boolean.TRUE.equals(values.get("xcoreStagger"));
             case "xcoreCampaignThreads" -> workers && "Fixed".equals(values.get("xcoreCampaignMode"));
             case "xcoreAdaptiveCuda", "xcoreCombatCudaMode" -> cuda;
             case "xcoreCombatCudaThreshold" -> cuda && "Custom".equals(values.get("xcoreCombatCudaMode"));

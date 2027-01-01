@@ -6,7 +6,7 @@ import static org.objectweb.asm.Opcodes.*;
 import static xcore.patch.Patcher.*;
 
 final class CombatHooks {
-    private static final String CACHE = "xcore/agent/CombatCache", REMOVE = "xcore/agent/RemovalIndex";
+    private static final String CACHE = "xcore/agent/CombatCache", REMOVE = "xcore/agent/RemovalIndex", STAGGER = "xcore/agent/Stagger";
     private static final String SHIP_API = "L" + API + "ShipAPI;";
 
     static void retry(ClassNode n) {
@@ -32,6 +32,41 @@ final class CombatHooks {
             return;
         }
         fail("fighter retry");
+    }
+
+    /** In its evaluation state the module calls super(D) and then tidies up. Leave it in that state until its turn. */
+    static void evaluation(ClassNode n) {
+        JumpInsnNode guard = null;
+        LabelNode skip = null;
+        for (MethodNode m : n.methods) if (m.desc.equals("(FL" + C + "ai/D;Lorg/lwjgl/util/vector/Vector2f;)V"))
+            for (var i : m.instructions) {
+                if (!(i instanceof MethodInsnNode c) || !c.owner.equals(n.name) || !c.desc.equals("(L" + C + "ai/D;)V")) continue;
+                // if (state == EVALUATE) { evaluate(threats); update(); } else ...
+                if (!(real(real(real(c))) instanceof JumpInsnNode j) || j.getOpcode() != IF_ACMPNE) continue;
+                var end = c.getNext();
+                while (end != null && !(end instanceof JumpInsnNode)) end = end.getNext();
+                expect(guard == null && end instanceof JumpInsnNode g && g.getOpcode() == GOTO, "attack evaluation");
+                guard = j;
+                skip = ((JumpInsnNode)end).label;
+                InsnList l = new InsnList();
+                l.add(new VarInsnNode(ALOAD, 0));
+                l.add(new MethodInsnNode(INVOKESTATIC, STAGGER, "defer", "(Ljava/lang/Object;)Z", false));
+                l.add(new JumpInsnNode(IFNE, skip));
+                m.instructions.insert(j, l);
+            }
+        expect(guard != null, "attack evaluation");
+    }
+
+    /** These two modules repeat their evaluation when an interval runs out. */
+    static void timer(ClassNode n, String desc) {
+        String type = "com/fs/starfarer/util/IntervalTracker";
+        int k = 0;
+        for (MethodNode m : n.methods) if (m.desc.equals(desc)) for (var i : m.instructions.toArray())
+            if (i instanceof MethodInsnNode c && c.owner.equals(type) && c.name.equals("advance") && c.desc.equals("(F)V")) {
+                m.instructions.set(i, new MethodInsnNode(INVOKESTATIC, STAGGER, "tick", "(L" + type + ";F)V", false));
+                k++;
+            }
+        expect(k == 1, "evaluation timer");
     }
 
     static void members(ClassNode n) {

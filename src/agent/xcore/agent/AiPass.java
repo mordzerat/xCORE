@@ -183,6 +183,7 @@ public final class AiPass {
         int helpers = version == 0 ? 0 : Math.min(threads, groups.size()) - 1;
         CombatEngineAPI now = com.fs.starfarer.api.Global.getCombatEngine();
         if (now != battle) { forget(); battle = now; }
+        Stagger.next(large);
         int actual = 1;
         try {
             boolean serial = unpatched() || Ranges.serial;
@@ -237,6 +238,7 @@ public final class AiPass {
     }
     private static void forget() {
         battle = null;
+        Stagger.clear();
         due.clear(); searched.clear(); aims.clear(); byShip.clear(); Ranges.clear(); Ranges.serial = false;
         Local.forgetGame();
         if (workers != null) for (Worker w : workers) if (w != null) w.local.forget();

@@ -45,6 +45,8 @@ The combat transformer checks its loader and scratch field references. A late fa
 
 Adaptive AI timing starts after 300 large passes. Each candidate gets 24 trials and needs 12 matching thread counts to qualify. If the median ratio of upper to lower quartile exceeds two, retry up to four times. Recheck after 900 passes for the first two choices, then after 3,000. Keep the current choice within 7% of the fastest. Numeric batches retain their own processor budget under the shared limit.
 
+`Stagger` gives each AI module one turn in every 3 to 6 combat updates when at least 16 groups are active. `CombatHooks.evaluation` leaves `AttackAIModule` in its evaluation state until that turn. `CombatHooks.timer` lengthens the intervals of the threat (`ai.D`) and response (`ai.Object`) modules until theirs. Per-update commands are never skipped. The plugin publishes the choice as the `xcore.stagger` system property, so menu changes apply at once. The carrier benchmark deploys each stage over the same number of updates.
+
 ## Split AI for other mods
 
 A mod that wraps the game's ship AI normally keeps the whole ship on the game thread. It can offer its step in two halves instead. xCORE finds them by name, so the mod needs no dependency on xCORE and keeps working without it.

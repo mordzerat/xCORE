@@ -25,8 +25,8 @@ public final class CarrierBenchmark extends BaseEveryFrameCombatPlugin {
     LongSupplier clock = System::nanoTime;
     private CombatEngineAPI engine;
     private StageTimer timer;
-    private int phase, wings, lastSecond = -1;
-    private boolean finished, closed, external;
+    private int phase, wings, lastSecond = -1, deployedFrom, part;
+    private boolean finished, closed, external, deploying;
     private String progress, output;
 
     private CarrierBenchmark(int dp) {
@@ -76,15 +76,23 @@ public final class CarrierBenchmark extends BaseEveryFrameCombatPlugin {
         return true;
     }
 
+    /** Deploys the next part of the stage, or all of it without staggering. Timing starts when the fleet is complete. */
     private void reinforce() {
         int dp = stages[phase];
         int existing = carriers.size() / 2;
+        if (!deploying) {
+            deploying = true;
+            deployedFrom = existing;
+            part = 0;
+        }
+        int parts = Math.max(1, Integer.getInteger("xcore.stagger", 1));
+        int target = ++part >= parts ? dp / 20 : deployedFrom + (dp / 20 - deployedFrom) * part / parts;
         for (int side = 0; side < 2; side++) {
             CombatFleetManagerAPI fleet = engine.getFleetManager(side);
             boolean suppressed = fleet.isSuppressDeploymentMessages();
             try {
                 fleet.setSuppressDeploymentMessages(true);
-                for (int i = existing; i < dp / 20; i++) {
+                for (int i = existing; i < target; i++) {
                     Vector2f position = new Vector2f(((i-1) % 17 - 8) * 340,
                             (side == 0 ? -1 : 1) * (1100 + 245 * ((i-1) / 17)));
                     var ship = fleet.spawnShipOrWing("condor_Attack", position, side == 0 ? 90 : 270, 0);
@@ -95,6 +103,8 @@ public final class CarrierBenchmark extends BaseEveryFrameCombatPlugin {
                 fleet.setSuppressDeploymentMessages(suppressed);
             }
         }
+        if (target < dp / 20) return;
+        deploying = false;
         wings = 0;
         float actual = 0;
         for (ShipAPI ship : carriers) {
@@ -140,16 +150,15 @@ public final class CarrierBenchmark extends BaseEveryFrameCombatPlugin {
             return;
         }
         try {
-            if (timer == null) {
-                if (!deployed()) return;
-                reinforce();
-            }
+            if (timer == null && !deploying && !deployed()) return;
+            if (timer == null || deploying) reinforce();
             var view = engine.getViewport();
             view.setExternalControl(true);
             view.set(-4000, -2250, 8000, 4500);
             view.setViewMult(5);
             view.setCenter(center);
             engine.getFogOfWar(0).revealAroundPoint(this, 0, 0, 10000);
+            if (deploying) return;
             int fighters = 0;
             for (var ship : engine.getShips()) if (ship.isFighter() && ship.isAlive()) fighters++;
             boolean complete = timer.advance(clock.getAsLong(), fighters);
