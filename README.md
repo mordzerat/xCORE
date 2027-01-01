@@ -261,6 +261,7 @@ To skip the driver check entirely, turn off **GPU → Use CUDA** in the xCORE Lu
 | Document | What is in it |
 | --- | --- |
 | [Development](docs/DEVELOPMENT.md) | Building, testing and how it works |
+| [Development workflow](docs/workflow.md) | Planning changes, writing specifications and verifying results |
 | [Jobs API guide](docs/JOBS.md) · [Java example](docs/examples/RoutePicker.java) | How to use xCORE as an optional dependency, cancel jobs and handle unavailable workers |
 | [Contributing](CONTRIBUTING.md) | How to help, and the agreement that goes with it |
 | [Notice](NOTICE.md) | Copyright and the additional license terms |
