@@ -130,7 +130,7 @@ if ($Package) {
     # The ZIP carries its complete source, including the build script, as the AGPL requires.
     $stage = "$work\xCORE"
     New-Item -ItemType Directory -Path $stage | Out-Null
-    foreach ($name in 'mod_info.json','README.md','LICENSE','NOTICE.md','CONTRIBUTING.md','CONTRIBUTOR-AGREEMENT.md','CONTRIBUTORS.md','build.ps1','docs','src','tests','data','agent','jars') {
+    foreach ($name in 'mod_info.json','README.md','feedback.md','LICENSE','NOTICE.md','CONTRIBUTING.md','CONTRIBUTOR-AGREEMENT.md','CONTRIBUTORS.md','build.ps1','docs','src','tests','data','agent','jars') {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $name) -Destination $stage -Recurse
     }
     New-Item -Type Directory -Force "$PSScriptRoot\release" | Out-Null

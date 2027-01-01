@@ -1,17 +1,18 @@
 # xCORE
 
-**xCORE 2.6.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
+**xCORE 2.7.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use a graphics card through OpenCL. xCORE works without Prepatcher and needs no save conversion. [Combining the two is not recommended](#prepatcher-conflicts).
 
 [Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Divisions](#divisions-command-and-control) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
 
-## Unreleased changes
+## Changes in 2.7.0-rc.1
 
 - **OpenCL replaces CUDA.** The GPU calculations no longer need an NVIDIA card. xCORE picks a graphics card with an OpenCL driver, checks its answers against Java's and stays on the CPU if they differ. It has been tested on Windows with an RTX 3090. AMD, Intel and Linux are untested, and [reports are welcome](CONTRIBUTING.md#test-another-graphics-card).
 - The GPU settings have new names, so they start at their defaults: `xcoreGpu`, `xcoreAdaptiveGpu` and `xcoreCombatGpuThreshold`. GPU routing is learned again.
-- **Switch to PERFORMANCE when slow**, under **Combat visuals**, uses the PERFORMANCE preset in battles that stay below 12 FPS and returns to yours above 16. It is on by default and needs a Fast Rendering fork build newer than v1.2.0-rc.4.
-- Large battles reuse each ship's rotated outline within an AI update and skip ships far from a line of fire.
+- **Switch to PERFORMANCE when slow**, under **Combat visuals**, uses the PERFORMANCE preset in battles that stay below 12 FPS and returns to yours above 16. It is on by default and needs the [Fast Rendering fork](https://github.com/mordzerat/starsector-render) v1.2.0-rc.5 or newer.
+- Large battles reuse each ship's rotated outline within an AI update and skip ships far from a line of fire. Short 2,000 DP title-screen battles averaged 9.2 FPS, up from 8.0 in 2.6.0-rc.1 (four and three runs).
+- [Performance notes](feedback.md) for the game's developer list what these battles spend their time on.
 
 ## Changes in 2.6.0-rc.1
 
@@ -67,7 +68,7 @@ Thanks to [Oddisz (@andrzejsokolowski)](https://github.com/andrzejsokolowski) fo
 
 Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28**. Older Java runtimes cannot load this build. Fast Rendering, LunaLib and LazyLib are optional.
 
-1. Close Starsector. [Download the xCORE 2.6.0-rc.1 install ZIP](https://github.com/mordzerat/xCORE/releases/download/v2.6.0-rc.1/xCORE-2.6.0-rc.1.zip) and extract it into the game's `mods` folder. Check for `mods/xCORE/mod_info.json` and `mods/xCORE/jars/xCORE.jar`. The JAR includes all five carrier missions. If upgrading from an earlier benchmark preview, move the previous folder outside `mods` first and keep your profiles.
+1. Close Starsector. [Download the xCORE 2.7.0-rc.1 install ZIP](https://github.com/mordzerat/xCORE/releases/download/v2.7.0-rc.1/xCORE-2.7.0-rc.1.zip) and extract it into the game's `mods` folder. Check for `mods/xCORE/mod_info.json` and `mods/xCORE/jars/xCORE.jar`. The JAR includes all five carrier missions. If upgrading from an earlier benchmark preview, move the previous folder outside `mods` first and keep your profiles.
 2. With Fast Rendering, keep its normal launch options. Without FR on the stock RC10 game JAR, add `-javaagent:../mods/xCORE/agent/xCORE-agent.jar` to the JVM options when launching from `starsector-core`. This optional startup step normalizes invalid RC10 field and method names in memory before Java 28 loads them. Remove the option before deleting the mod or switching to FR.
 3. Enable **xCORE** in the launcher and start the game.
 
@@ -100,9 +101,9 @@ With [LunaLib 2.1.0](https://github.com/Lukas22041/LunaLib/releases/tag/2.1.0) a
 | GPU | OpenCL calculations, adaptive routing and combat batch size | After restart |
 | Background jobs | Worker limit and jobs during combat | After restart |
 | Interface | Combat status messages and, with compatible FR, FPS / Idle in combat, FPS / Idle in campaign and hardware readings | On save |
-| Combat visuals | Full or adaptive cosmetic detail in the [FR fork](https://github.com/mordzerat/starsector-render) v1.2.0-rc.3 | On save |
+| Combat visuals | Full or adaptive cosmetic detail in the [FR fork](https://github.com/mordzerat/starsector-render) v1.2.0-rc.3 or newer. The automatic switch needs v1.2.0-rc.5 | On save |
 
-**ULTRA** keeps full detail and is the default. **PERFORMANCE** targets 26 FPS, reducing new cosmetic particles down to 10%, fading small fighter glows at wide zoom and skipping new cosmetic debris under sustained load. Existing particles keep their visibility until they expire. **CUSTOM** lets you adjust the target, minimum particle share and both effect switches. Controls dim outside CUSTOM. **Switch to PERFORMANCE when slow** replaces ULTRA or CUSTOM after about a second below 12 FPS and restores it after about five seconds above 16. If the battle slows down again right away, the next return waits longer. These menu settings require LunaLib and a compatible FR build. They leave simulation settings alone.
+**ULTRA** keeps full detail and is the default. **PERFORMANCE** targets 26 FPS, reducing new cosmetic particles down to 10%, fading small fighter glows at wide zoom and skipping new engine trails and cosmetic debris under sustained load. Existing particles keep their visibility until they expire. **CUSTOM** lets you adjust the target, minimum particle share and both effect switches. The CUSTOM controls dim for the other presets. **Switch to PERFORMANCE when slow** replaces ULTRA or CUSTOM after about a second below 12 FPS and restores it after about five seconds above 16. If the battle slows down again right away, the next return waits longer. These menu settings require LunaLib and a compatible FR build. They leave simulation settings alone.
 
 Inactive settings are dimmed and keep their values. For example, choose **Custom** under **Combat GPU threshold** to edit the minimum batch size. Switching back to **Follow routing** dims that field again.
 
@@ -112,12 +113,12 @@ LunaLib starts with your values from `mods/xCORE/data/config/settings.json`. It 
 
 ## Tested versions
 
-**Required for xCORE 2.6.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
+**Required for xCORE 2.7.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
 
 | Project and build | What it adds | What was checked |
 | --- | --- | --- |
 | [Mikohime 1.1.0](https://github.com/GaiusCassiusL/Starsector_Mikohime-Unofficial-Java28-Configurator/releases/tag/v1.1.0) | Unofficial Java 28 configurator by GaiusCassiusL | Windows launcher configuration and startup |
-| [Fast Rendering 1.2.0-rc.3 · mordzerat fork](https://github.com/mordzerat/starsector-render) | Optional GPU batching, atlas, FPS controls and visual presets | Windowed startup and [carrier benchmarks](https://github.com/mordzerat/starsector-render/blob/main/tools/benchmark/README.md) |
+| [Fast Rendering 1.2.0-rc.5 · mordzerat fork](https://github.com/mordzerat/starsector-render) | Optional GPU and engine flame batching, atlas, FPS controls and visual presets | Automated tests, windowed startup and short title-screen battles. The [carrier benchmarks](https://github.com/mordzerat/starsector-render/blob/main/tools/benchmark/README.md) used 1.2.0-rc.3 |
 | [LunaLib 2.1.0](https://github.com/Lukas22041/LunaLib/releases/tag/2.1.0) + [LazyLib 3.0](https://github.com/LazyWizard/lazylib/releases/tag/3.0) | In-game settings. LazyLib reports 3.0.0 in the launcher | Settings tests and combat presets |
 | [AFAP 0.5.1](https://github.com/cyrrp/AFAP/releases/tag/v0.5.1) | Startup cache | See [FR startup notes](https://github.com/mordzerat/starsector-render#tested-versions) |
 | [VRAM Optimizer 1.0.51](https://github.com/DeCEll-1/VramOptimizer/releases/tag/v1.0.51) | Texture memory management | Loaded in the 37-mod title test |
@@ -203,7 +204,7 @@ Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/co
 
 ## Background jobs for other mods
 
-**xCORE 2.6.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
+**xCORE 2.7.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
 
