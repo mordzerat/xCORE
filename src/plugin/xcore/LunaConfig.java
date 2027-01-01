@@ -88,7 +88,7 @@ final class LunaConfig {
         }
         number("xcoreTargetFps", "Target FPS", "Reduce cosmetic detail below this frame rate and restore it as performance recovers.",
                 26, 15, 120, tab);
-        number("xcoreParticles", "Minimum particles (%)", "Lowest share of cosmetic smoke, glow and trail particles to draw.",
+        number("xcoreParticles", "Minimum particle share", "Lowest percentage of cosmetic smoke, glow and trail particles to draw.",
                 50, 10, 100, tab);
         addBoolean(MOD, "xcoreFighterDetail", "Simplify distant fighters", "Hide small additive fighter effects when zoomed out under load.", true, tab);
         addBoolean(MOD, "xcoreDebris", "Reduce debris", "Hide cosmetic debris during heavy slowdowns.", true, tab);

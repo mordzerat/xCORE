@@ -10,6 +10,7 @@ xCORE shares CPU time between campaign calculations, combat AI, automatic weapon
 
 - **GPU calculations are off by default.** On an RTX 3090 with an i7-8700, the CPU was faster at every batch size tested. You can [turn them on](#campaign) to try another graphics card. If you ran 2.7.0-rc.1 with LunaLib, your saved setting may still be on. Turn off **GPU → Use the GPU** and restart.
 - **Combat grids and range searches stay on the CPU**, on one thread unless the batch is very large. In a 50-second title-screen battle, grid calculations took 24 ms in total, down from 203 ms. They are a small part of each frame, so this does not noticeably change FPS.
+- Opening the **Combat visuals** tab in the LunaLib menu no longer crashes the game with `UnknownFormatConversionException`. This affected 2.4.0-rc.1 to 2.7.0-rc.1 with a compatible FR build.
 - The **Combat GPU threshold** setting (`xcoreCombatGpuThreshold`) is gone.
 
 ## Changes in 2.7.0-rc.1

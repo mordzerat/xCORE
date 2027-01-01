@@ -198,6 +198,11 @@ public class LunaConfigTest {
         assert next.agentOptions(VERSION).equals("threads=-1,campaign=0,limit=0,gpu=1,adaptive=1");
         assert next.jobThreads() == 0 && next.combatJobs() && next.showStatus().getAsBoolean();
         assert LunaSettingsLoader.getSettingsData().size() == ids.size();
+        // LunaLib passes names and descriptions to String.format, so a bare percent sign crashes its menu.
+        for (var field : LunaSettingsLoader.getSettingsData()) {
+            assert String.format(field.getFieldName()).equals(field.getFieldName()) : field.getFieldName();
+            assert String.format(field.getFieldDescription()).equals(field.getFieldDescription()) : field.getFieldDescription();
+        }
         save("xcoreThreadMode", "All available", "xcoreCampaignMode", "Off",
                 "xcoreJobMode", "Off", "xcoreShowStatus", false);
         System.setProperty("xcore.status", "on: changed");
