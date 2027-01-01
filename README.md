@@ -8,8 +8,6 @@ xCORE shares CPU time between campaign calculations, combat AI, automatic weapon
 
 ## Changes in 2.5.0-rc.1
 
-This version is on `main` and has no release ZIP yet. The [install link](#install) downloads 2.4.0-rc.1.
-
 Mods that wrap the game's ship AI can now [split their AI step](docs/DEVELOPMENT.md#split-ai-for-other-mods). The game's own AI runs on the workers and the mod's code stays on the game thread. Before, xCORE kept the whole ship on one core.
 
 [Divisions: Command and Control](#divisions-command-and-control) is the first mod to support it.
@@ -46,7 +44,7 @@ Thanks to [Oddisz (@andrzejsokolowski)](https://github.com/andrzejsokolowski) fo
 
 Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28**. Older Java runtimes cannot load this build. Fast Rendering, LunaLib and LazyLib are optional.
 
-1. Close Starsector. [Download the xCORE 2.4.0-rc.1 install ZIP](https://github.com/mordzerat/xCORE/releases/download/v2.4.0-rc.1/xCORE-2.4.0-rc.1.zip) and extract it into the game's `mods` folder. Check for `mods/xCORE/mod_info.json` and `mods/xCORE/jars/xCORE.jar`. The JAR includes all five carrier missions. If upgrading from an earlier benchmark preview, move the previous folder outside `mods` first and keep your profiles.
+1. Close Starsector. [Download the xCORE 2.5.0-rc.1 install ZIP](https://github.com/mordzerat/xCORE/releases/download/v2.5.0-rc.1/xCORE-2.5.0-rc.1.zip) and extract it into the game's `mods` folder. Check for `mods/xCORE/mod_info.json` and `mods/xCORE/jars/xCORE.jar`. The JAR includes all five carrier missions. If upgrading from an earlier benchmark preview, move the previous folder outside `mods` first and keep your profiles.
 2. With Fast Rendering, keep its normal launch options. Without FR on the stock RC10 game JAR, add `-javaagent:../mods/xCORE/agent/xCORE-agent.jar` to the JVM options when launching from `starsector-core`. This optional startup step normalizes invalid RC10 field and method names in memory before Java 28 loads them. Remove the option before deleting the mod or switching to FR.
 3. Enable **xCORE** in the launcher and start the game.
 
