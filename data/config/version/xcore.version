@@ -1,0 +1,10 @@
+{
+  "masterVersionFile": "https://raw.githubusercontent.com/mordzerat/xCORE/main/data/config/version/xcore.version",
+  "modName": "xCORE",
+  "directDownloadURL": "https://github.com/mordzerat/xCORE/releases/latest",
+  "modVersion": {
+    "major": 2,
+    "minor": 9,
+    "patch": "0-rc.1"
+  }
+}
