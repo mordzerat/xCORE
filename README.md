@@ -2,7 +2,7 @@
 
 **xCORE 2.5.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
 
-xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion.
+xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion. [Combining the two is not recommended](#prepatcher-conflicts).
 
 [Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Divisions](#divisions-command-and-control) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
 
@@ -105,6 +105,14 @@ LunaLib starts with your values from `mods/xCORE/data/config/settings.json`. It 
 The [cyrrp FR 1.1.1 release](https://github.com/cyrrp/starsector-render/releases/tag/v1.1.1) works with xCORE's CPU features. For **Combat visuals** and the new HUD switches, use the **mordzerat FR fork** above. After changing Mikohime settings, verify the FR version in the startup log. Keep the existing launcher options when updating FR.
 
 See [mod coverage and exact fork links](docs/MODS.md) for the unofficial Kaysaar forks, Exiled Sector and the other projects used during testing. The title test checked startup. It does not establish full campaign compatibility. Prepatcher was absent from these tests.
+
+### Prepatcher conflicts
+
+The potential conflict with [StarsectorPrepatcher](https://github.com/cyrrp/StarsectorPrepatcher) is legitimate. Prepatcher and xCORE both modify fleet sensors, orbital calculations, market calculations, jump point searches and memory updates. The two have not been tested together, so combining them is not recommended for now.
+
+- **Campaign:** If Prepatcher has already changed code that xCORE expects, xCORE can switch off all of its campaign optimizations. Combat is patched separately and may still work.
+- **Startup:** On Java 28, Prepatcher must be the last `-javaagent` and can stop the game from launching if it finds an agent setup it does not support. Do not add xCORE's `-javaagent` option alongside it. Prepatcher handles the RC10 names itself.
+- **Removing Prepatcher:** By default it compresses saves in a format that needs Prepatcher to load. Follow [its removal steps](https://github.com/cyrrp/StarsectorPrepatcher#saves-and-removal) and resave your campaigns before taking it out.
 
 ## Divisions: Command and Control
 
