@@ -275,11 +275,11 @@ public class CampaignTest {
             for (int i = 0; i < n; i++)
                 assert out[i] == Misc.getDistance(center, new Vector2f(x[i], y[i])) / 2000;
         }
-        assert used == gpu : "unexpected compute path " + System.getProperty("xcore.cuda.status");
+        assert used == gpu : "unexpected compute path " + System.getProperty("xcore.gpu.status");
         if (gpu) {
-            CudaWork.stop();
+            GpuWork.stop();
             assert !SpatialWork.distances(x, y, out, n, 0, 0, 1);
-            System.out.println("CPU and CUDA campaign integration passed");
+            System.out.println("CPU and GPU campaign integration passed");
         }
     }
 
@@ -333,10 +333,10 @@ public class CampaignTest {
         init();
         var original = List.of(shares(8), shares(64), shares(311), positions());
         BattleTest battle = new BattleTest();
-        boolean cuda = Boolean.getBoolean("xcore.testCuda");
+        boolean gpu = Boolean.getBoolean("xcore.testGpu");
         String path = new java.io.File(args[0]).getAbsolutePath().replace('\\', '/');
         ManagementFactory.getPlatformMBeanServer().invoke(new ObjectName("com.sun.management:type=DiagnosticCommand"),
-            "jvmtiAgentLoad", new Object[]{new String[]{"\"" + path + "=threads=0,campaign=0,limit=0,combatCuda=1,cuda=" + (cuda ? 1 : 0) + "\""}},
+            "jvmtiAgentLoad", new Object[]{new String[]{"\"" + path + "=threads=0,campaign=0,limit=0,combatGpu=1,gpu=" + (gpu ? 1 : 0) + "\""}},
             new String[]{String[].class.getName()});
         int threads = Runtime.getRuntime().availableProcessors();
         if (threads == 1) {
@@ -344,18 +344,18 @@ public class CampaignTest {
         } else {
             assert AiPass.fixed == threads;
             assert ("on: up to " + threads + " threads").equals(System.getProperty("xcore.campaign.status"));
-            if (cuda) {
+            if (gpu) {
                 long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
-                while ("initializing".equals(System.getProperty("xcore.cuda.status")) && System.nanoTime() < end) Thread.sleep(10);
-                assert System.getProperty("xcore.cuda.status", "").startsWith("on") : System.getProperty("xcore.cuda.status");
+                while ("initializing".equals(System.getProperty("xcore.gpu.status")) && System.nanoTime() < end) Thread.sleep(10);
+                assert System.getProperty("xcore.gpu.status", "").startsWith("on") : System.getProperty("xcore.gpu.status");
             }
             assert original.equals(List.of(shares(8), shares(64), shares(311), positions()));
             sensors();
             orbits();
             decisions();
             modBatch();
-            battle.verify(cuda);
-            cursor(cuda);
+            battle.verify(gpu);
+            cursor(gpu);
             workload(threads);
         }
         System.out.println("CampaignTest passed with " + threads + " available threads");

@@ -4,7 +4,7 @@ import java.io.*;
 import java.nio.file.*;
 import java.util.Arrays;
 
-/** Exercise file compatibility and routing across restarts without a CUDA requirement. */
+/** Exercise file compatibility and routing across restarts without a GPU requirement. */
 public final class GpuProfileTest {
     private static void train(GpuRouter.Band band, long cpu, long gpu) {
         for (int i = 0; i < GpuRouter.Band.SAMPLES; i++) {

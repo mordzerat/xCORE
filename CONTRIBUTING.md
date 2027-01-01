@@ -33,9 +33,21 @@ Run the full suite locally before opening a pull request. It needs the installed
 game, so GitHub does not run it. See [Development](docs/DEVELOPMENT.md) for the build and
 [job scheduling checks](docs/DEVELOPMENT.md#stress-test-background-jobs).
 
+## Test another graphics card
+
+xCORE's GPU calculations use OpenCL and have only been tested on an NVIDIA RTX 3090 under Windows. Results from
+AMD and Intel cards, and from Linux, help most. You don't need to change any code:
+
+1. Start the game with xCORE and look for `XCORE GPU` in the launcher output.
+2. Report the whole line, your card, its driver version and your operating system. `on:` means the card passed
+   the startup checks. `CPU fallback` gives the reason it was not used.
+
+On Windows with the game and JDK 28, `./build.ps1 -TestGpu` also compares every calculation with Java's. The build
+script does not run on Linux yet, so a port is a welcome contribution.
+
 ## What a change needs
 
-- It works on RC10 with Java 28 and Fast Rendering. CUDA and other mods remain optional.
+- It works on RC10 with Java 28 and Fast Rendering. A graphics card for calculations and other mods remain optional.
 - If it moves more work to other threads, the pull request says which data that work shares and how
   it is protected, and it has been through the stress run in [Development](docs/DEVELOPMENT.md).
 - If it is meant to be faster, it comes with measurements taken with one game client open.

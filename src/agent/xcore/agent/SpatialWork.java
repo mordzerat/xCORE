@@ -102,10 +102,10 @@ public final class SpatialWork {
                            boolean squared, int threads, int grain) {
         var route = threads < 2 || n < 2 ? GpuRouter.CPU : GpuRouter.enabled
                 ? (squared ? GpuRouter.SQUARED : GpuRouter.DISTANCE).route(n)
-                : n >= CudaWork.MIN_BATCH ? GpuRouter.FIXED : GpuRouter.CPU;
+                : n >= GpuWork.MIN_BATCH ? GpuRouter.FIXED : GpuRouter.CPU;
         long start = route.start();
-        var pending = route.gpu() ? CudaWork.submit(xs, ys, n, cx, cy, squared ? 0 : units) : null;
-        int prefix = pending == null ? n : n - Math.min(CudaDriver.CAPACITY, n / 2);
+        var pending = route.gpu() ? GpuWork.submit(xs, ys, n, cx, cy, squared ? 0 : units) : null;
+        int prefix = pending == null ? n : n - Math.min(GpuDriver.CAPACITY, n / 2);
         CampaignWork.Range cpu = (from, to) -> {
             for (int i = from; i < to; i++) {
                 float dx = cx - xs[i], dy = cy - ys[i];
@@ -114,7 +114,7 @@ public final class SpatialWork {
             }
         };
         if (!CampaignWork.run(prefix, grain, threads - (pending == null ? 0 : 1), cpu)) cpu.run(0, prefix);
-        boolean used = pending != null && CudaWork.collect(pending, prefix, out);
+        boolean used = pending != null && GpuWork.collect(pending, prefix, out);
         if (pending != null && !used) cpu.run(prefix, n);
         return route.finish(start, pending != null, used);
     }

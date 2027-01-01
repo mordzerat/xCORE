@@ -23,16 +23,16 @@ public class XCorePlugin extends BaseModPlugin {
     }
 
     private static final class CampaignJobs implements EveryFrameScript {
-        private String cuda = "";
+        private String gpu = "";
         @Override public boolean isDone() { return false; }
         @Override public boolean runWhilePaused() { return true; }
         @Override public void advance(float amount) {
             XCoreSettings.updateMenu();
-            String state = System.getProperty("xcore.cuda.status", "");
-            if (!cuda.equals(state)) {
-                cuda = state;
-                String profile = System.getProperty("xcore.cuda.profile", "");
-                Global.getLogger(XCorePlugin.class).info("xCORE CUDA " + state +
+            String state = System.getProperty("xcore.gpu.status", "");
+            if (!gpu.equals(state)) {
+                gpu = state;
+                String profile = System.getProperty("xcore.gpu.profile", "");
+                Global.getLogger(XCorePlugin.class).info("xCORE GPU " + state +
                         (profile.isEmpty() ? "" : " (routing profile " + profile + ")"));
             }
             XCoreJobs.advance(GameState.CAMPAIGN);

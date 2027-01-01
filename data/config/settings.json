@@ -20,17 +20,17 @@
   # 3 to 6 updates. An evaluation runs at most this many updates minus one later than usual.
   "xcoreStaggerFrames": 4,
 
-  # Use CUDA for distance, combat grid, range and AoTD internal trade batches.
-  "xcoreCuda": true,
+  # Use the graphics card, through OpenCL, for distance, combat grid, range and AoTD internal trade batches.
+  "xcoreGpu": true,
 
-  # Learn whether CUDA saves time for each operation and batch size on this machine.
+  # Learn whether the GPU saves time for each operation and batch size on this machine.
   # Timing profiles in this mod's profiles folder carry over to the next launch.
   # false restores the original fixed transfer limits unless overridden below.
-  "xcoreAdaptiveCuda": true,
+  "xcoreAdaptiveGpu": true,
 
-  # -1 follows xcoreAdaptiveCuda. Positive values force a minimum for combat only.
+  # -1 follows xcoreAdaptiveGpu. Positive values force a minimum for combat only.
   # 0 restores the 2.2.1 limits of 2048 grid objects and 4096 range candidates.
-  "xcoreCombatCudaThreshold": -1,
+  "xcoreCombatGpuThreshold": -1,
 
   # Shared background jobs for mods. 0 = automatic, -1 = disabled.
   # Positive values limit workers. One thread is reserved for the game.

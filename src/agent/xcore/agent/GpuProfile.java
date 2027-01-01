@@ -9,11 +9,11 @@ import java.util.HexFormat;
 import java.util.concurrent.*;
 import java.util.zip.CRC32;
 
-/** One bounded local profile per device and CPU configuration. Optional even when CUDA is on. */
+/** One bounded local profile per device and CPU configuration. Optional even when the GPU is on. */
 final class GpuProfile implements AutoCloseable {
     static final int VERSION = 1; // bump when the format, kernels or band semantics change
     private static final int MAX_BYTES = 64 * 1024;
-    private static final String STATUS = "xcore.cuda.profile";
+    private static final String STATUS = "xcore.gpu.profile";
     private final Path file;
     private final String key;
     private byte[] previous;
@@ -60,7 +60,7 @@ final class GpuProfile implements AutoCloseable {
         System.out.println("XCORE routing profile " + text);
     }
 
-    static GpuProfile open(CudaDriver driver) {
+    static GpuProfile open(GpuDriver driver) {
         try {
             String id = key(driver.profileDevice(), Agent.processors, AiPass.fixed, CampaignWork.limit());
             GpuProfile profile = new GpuProfile(directory(), id);

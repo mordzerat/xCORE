@@ -26,7 +26,7 @@ enum GpuRouter {
     Band band(int n) { return bands[index(n)]; }
 
     Route route(int n) {
-        if (n <= 0 || !CudaWork.available()) return CPU;
+        if (n <= 0 || !GpuWork.available()) return CPU;
         return band(n).next();
     }
 
@@ -78,7 +78,7 @@ enum GpuRouter {
             Arrays.sort(gpu);
             cpuNs = cpu[SAMPLES / 2];
             gpuNs = gpu[SAMPLES / 2];
-            // Require a clear initial win and a smaller advantage to keep using CUDA.
+            // Require a clear initial win and a smaller advantage to keep using the GPU.
             boolean faster = gpuNs < cpuNs - Math.max(1_000L, cpuNs / (useDevice ? 25 : 10));
             rounds++;
             choose(faster);
@@ -139,7 +139,7 @@ enum GpuRouter {
 
         synchronized String status() {
             if (rounds == 0 && misses == 0 && cpus == 0 && gpus == 0) return "";
-            return (skip == 0 ? "sampling" : useDevice ? "CUDA" : "CPU")
+            return (skip == 0 ? "sampling" : useDevice ? "GPU" : "CPU")
                     + " cpuNs=" + cpuNs + " hybridNs=" + gpuNs + " rounds=" + rounds + " misses=" + misses;
         }
     }
@@ -151,7 +151,7 @@ enum GpuRouter {
         }
     }
 
-    // Called before the CUDA worker publishes ready. Validate every band before installing any.
+    // Called before the GPU worker publishes ready. Validate every band before installing any.
     static int restore(DataInputStream in) throws IOException {
         GpuRouter[] kinds = values();
         Band[][] loaded = new Band[kinds.length][];

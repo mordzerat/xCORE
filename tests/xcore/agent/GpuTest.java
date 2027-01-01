@@ -2,11 +2,12 @@ package xcore.agent;
 
 import java.util.Random;
 
-/** Explicit hardware check. The regular test suite must also work on non-NVIDIA systems. */
-public class CudaTest {
+/** Explicit hardware check. The regular test suite must also work without a supported graphics card. */
+public class GpuTest {
     public static void main(String[] args) throws Throwable {
         Random r = new Random(3107);
-        try (CudaDriver gpu = new CudaDriver()) {
+        try (GpuDriver gpu = new GpuDriver(0)) {
+            System.out.println("Testing " + gpu.name);
             for (int rows : new int[]{1, 255, 256, 257, 513}) {
                 int[] orders = new int[rows*64];
                 int at = 3*rows;
@@ -32,13 +33,13 @@ public class CudaTest {
                     }
                 }
             }
-            for (int n : new int[]{1, 255, 256, 257, 20317, 65536, CudaDriver.COMBAT_CAPACITY, CudaDriver.CAPACITY}) {
+            for (int n : new int[]{1, 255, 256, 257, 20317, 65536, GpuDriver.COMBAT_CAPACITY, GpuDriver.CAPACITY}) {
                 float[] xy = new float[n * 2], out = new float[n];
                 for (int i = 0; i < xy.length; i++) xy[i] = r.nextFloat(-80000f, 80000f);
                 float cx = -7.25f, cy = 32.5f;
                 xy[0] = cx;
                 xy[n] = cy;
-                if (n <= CudaDriver.COMBAT_CAPACITY) {
+                if (n <= GpuDriver.COMBAT_CAPACITY) {
                     float[] input = new float[3*n];
                     for (int i = 0; i < n; i++) {
                         input[3*i] = i % 4 == 0 ? 300f * (i % 53 - 26) : xy[i];
@@ -64,6 +65,6 @@ public class CudaTest {
                 }
             }
         }
-        System.out.println("CudaTest passed");
+        System.out.println("GpuTest passed");
     }
 }

@@ -29,7 +29,7 @@ public final class GpuRouterTest {
         var active = a.next();
         assert active.gpu() && !active.sample();
         active.finish(0, false, false);
-        assert a.next().gpu(); // no CUDA reservation
+        assert a.next().gpu(); // no GPU reservation
         active.finish(0, true, false);
         assert a.next() == GpuRouter.CPU; // late result
         var b = new GpuRouter.Band();

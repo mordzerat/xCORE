@@ -58,17 +58,20 @@ final class LunaMenu {
         boolean on = !"Off".equals(mode);
         boolean capped = Boolean.TRUE.equals(values.get("xcoreLimitEnabled"));
         boolean workers = on && !(capped && Integer.valueOf(1).equals(values.get("xcoreThreadLimit")));
-        boolean cuda = workers && Boolean.TRUE.equals(values.get("xcoreCuda"));
+        boolean gpu = workers && Boolean.TRUE.equals(values.get("xcoreGpu"));
         return switch (id) {
             case "xcoreTargetFps", "xcoreParticles", "xcoreFighterDetail", "xcoreDebris" -> "CUSTOM".equals(values.get("xcoreDetail"));
+            case "xcoreAutoDetail" -> !"PERFORMANCE".equals(values.get("xcoreDetail"));
+            case "xcoreAutoLow", "xcoreAutoHigh" -> !"PERFORMANCE".equals(values.get("xcoreDetail"))
+                    && Boolean.TRUE.equals(values.get("xcoreAutoDetail"));
             case "xcoreLimitEnabled" -> on;
             case "xcoreThreadLimit" -> on && capped;
             case "xcoreThreads" -> workers && "Fixed".equals(mode);
-            case "xcoreCampaignMode", "xcoreCuda", "xcoreJobMode", "xcoreStagger" -> workers;
+            case "xcoreCampaignMode", "xcoreGpu", "xcoreJobMode", "xcoreStagger" -> workers;
             case "xcoreStaggerFrames" -> workers && Boolean.TRUE.equals(values.get("xcoreStagger"));
             case "xcoreCampaignThreads" -> workers && "Fixed".equals(values.get("xcoreCampaignMode"));
-            case "xcoreAdaptiveCuda", "xcoreCombatCudaMode" -> cuda;
-            case "xcoreCombatCudaThreshold" -> cuda && "Custom".equals(values.get("xcoreCombatCudaMode"));
+            case "xcoreAdaptiveGpu", "xcoreCombatGpuMode" -> gpu;
+            case "xcoreCombatGpuThreshold" -> gpu && "Custom".equals(values.get("xcoreCombatGpuMode"));
             case "xcoreJobThreads" -> workers && "Limited".equals(values.get("xcoreJobMode"));
             case "xcoreCombatJobs" -> workers && !"Off".equals(values.get("xcoreJobMode"));
             default -> true;

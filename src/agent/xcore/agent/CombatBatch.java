@@ -1,13 +1,13 @@
 package xcore.agent;
 
-/** Packed (x, y, radius) triples. No engine references are visible to CPU or CUDA workers. */
+/** Packed (x, y, radius) triples. No engine references are visible to CPU or GPU workers. */
 final class CombatBatch {
     private static final int CPU_MIN = 512;
     // -1 follows the router, 0 restores the 2.2.1 cutoffs, positive values force a minimum.
-    static int cudaThreshold = -1;
+    static int gpuThreshold = -1;
 
     static int minimum(boolean grid) {
-        int threshold = cudaThreshold;
+        int threshold = gpuThreshold;
         if (threshold < 0 && GpuRouter.enabled) return 1;
         return threshold > 0 ? threshold : (grid ? 2048 : 4096);
     }
@@ -16,15 +16,15 @@ final class CombatBatch {
     static GpuRouter.Route route(boolean grid, int n) {
         GpuRouter.Route route = GpuRouter.CPU;
         if (n >= minimum(grid) && AiPass.computeThreads() > 1) {
-            if (cudaThreshold < 0 && GpuRouter.enabled)
+            if (gpuThreshold < 0 && GpuRouter.enabled)
                 route = (grid ? GpuRouter.GRID : GpuRouter.RANGE).route(n);
-            else if (CudaWork.available()) route = GpuRouter.FIXED;
+            else if (GpuWork.available()) route = GpuRouter.FIXED;
         }
         return n < CPU_MIN && route == GpuRouter.CPU ? null : route;
     }
 
     static int deviceCount(int n) {
-        return n == 1 ? 1 : Math.min(CudaDriver.COMBAT_CAPACITY, n / 2);
+        return n == 1 ? 1 : Math.min(GpuDriver.COMBAT_CAPACITY, n / 2);
     }
     float[] input = new float[0];
     int[] result = new int[0];
@@ -41,11 +41,11 @@ final class CombatBatch {
         int[] out = result;
         int width = grid ? 4 : 1;
         int threads = AiPass.computeThreads();
-        var pending = route.gpu() && threads > 1 ? CudaWork.submitCombat(grid, in, n, x, y, scale) : null;
+        var pending = route.gpu() && threads > 1 ? GpuWork.submitCombat(grid, in, n, x, y, scale) : null;
         int prefix = pending == null ? n : n - deviceCount(n);
         CampaignWork.Range cpu = (from, to) -> calculate(grid, in, from, to, x, y, scale, out, width*from);
         if (prefix > 0 && !CampaignWork.run(prefix, CPU_MIN/2, threads - (pending == null ? 0 : 1), cpu)) cpu.run(0, prefix);
-        boolean used = pending != null && CudaWork.collect(pending, width*prefix, out);
+        boolean used = pending != null && GpuWork.collect(pending, width*prefix, out);
         if (pending != null && !used) cpu.run(prefix, n);
         return route.finish(start, pending != null, used);
     }

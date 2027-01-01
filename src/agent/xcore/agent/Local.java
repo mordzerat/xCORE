@@ -18,6 +18,7 @@ final class Local {
     final Scratch scratch = new Scratch(INITIAL);
     final View view = new View();
     final NearbySet.Table table = new NearbySet.Table();
+    final Blockers blockers = new Blockers();
 
     private static final ThreadLocal<Local> OTHER = ThreadLocal.withInitial(Local::new);
     private static Local own;
@@ -42,6 +43,6 @@ final class Local {
     }
 
     /** Lets go of the last battle. Only while no AI is running. */
-    void forget() { Arrays.fill(scratch.o, null); view.forget(); table.forget(); }
+    void forget() { Arrays.fill(scratch.o, null); view.forget(); table.forget(); blockers.forget(); }
     static void forgetGame() { if (own != null) own.forget(); }
 }

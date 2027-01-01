@@ -5,44 +5,36 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import java.util.Arrays;
 
-/** A single optional CUDA lane. No campaign object or live simulation buffer crosses this boundary. */
-final class CudaWork {
+/** A single optional graphics card lane, driven through OpenCL. No campaign object or live simulation buffer crosses this boundary. */
+final class GpuWork {
     private static final AtomicBoolean busy = new AtomicBoolean();
     private static volatile boolean ready;
     private static volatile ExecutorService executor;
-    private static CudaDriver driver; // confined to executor
+    private static GpuDriver driver; // confined to executor
     private static volatile GpuProfile profile;
     static final int MIN_BATCH = 512;
 
     private static void status(String value) {
-        System.setProperty("xcore.cuda.status", value);
-        System.out.println("XCORE CUDA " + value);
+        System.setProperty("xcore.gpu.status", value);
+        System.out.println("XCORE GPU " + value);
     }
 
     static void start(boolean enabled) {
         if (!enabled) { status("disabled"); return; }
-        if (!CudaWork.class.getModule().isNativeAccessEnabled()) {
+        if (!GpuWork.class.getModule().isNativeAccessEnabled()) {
             status("CPU fallback (native access unavailable)");
             return;
         }
         status("initializing");
         executor = Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().daemon()
-            .inheritInheritableThreadLocals(false).name("xCORE-CUDA").unstarted(() -> {
+            .inheritInheritableThreadLocals(false).name("xCORE-GPU").unstarted(() -> {
                 try { r.run(); }
                 finally { if (driver != null) driver.close(); }
             }));
-        Runtime.getRuntime().addShutdownHook(new Thread(CudaWork::stop, "xCORE-CUDA-close"));
+        Runtime.getRuntime().addShutdownHook(new Thread(GpuWork::stop, "xCORE-GPU-close"));
         executor.execute(() -> {
             try {
-                driver = new CudaDriver();
-                float[] check = new float[3];
-                driver.run(new float[]{3, -5, 0, 4, 12, 0}, 3, 0, 0, 1, check);
-                if (check[0] != 5 || check[1] != 13 || check[2] != 0) throw new ArithmeticException("self-test");
-                driver.run(new float[]{3, 4}, 1, 0, 0, 0, check);
-                if (check[0] != 25) throw new ArithmeticException("squared distance");
-                for (boolean grid : new boolean[]{true, false})
-                    combat(grid, new float[]{3, 4, 0, -8, 0, 1, 9, 10, 4}, 3, 0, 0, 5);
-                trade(new int[]{3, 5, 7, 7, 3, 8, 2}, 1, 0);
+                open();
                 if (executor.isShutdown()) return;
                 if (GpuRouter.enabled) profile = GpuProfile.open(driver);
                 if (executor.isShutdown()) {
@@ -50,9 +42,57 @@ final class CudaWork {
                     return;
                 }
                 ready = true;
-                status("on (distances, combat grids, range checks and trade)");
+                status("on: " + driver.name + " (distances, combat grids, range checks and trade)");
             } catch (Throwable t) { disable(t); }
         });
+    }
+
+    /** Use the first graphics card that passes the checks. A faulty driver should not hide another card that works. */
+    private static void open() throws Throwable {
+        Throwable failed = null;
+        for (int rank = 0; ; rank++) {
+            try {
+                driver = new GpuDriver(rank);
+                check();
+                return;
+            } catch (GpuDriver.NoDevice end) {
+                throw failed != null ? failed : end;
+            } catch (Throwable t) {
+                System.err.println("XCORE GPU skipped a device: " + t);
+                failed = t;
+                GpuDriver rejected = driver;
+                driver = null;
+                if (rejected != null) rejected.close();
+            }
+        }
+    }
+
+    /** Java's answers for uneven values, which a card that rounds loosely would miss. */
+    private static void check() throws Throwable {
+        int n = 4096;
+        var random = new java.util.Random(71);
+        float[] xy = new float[2*n], out = new float[n], triples = new float[3*n];
+        for (int i = 0; i < xy.length; i++) xy[i] = random.nextFloat(-40000, 40000);
+        for (int i = 0; i < triples.length; i++) triples[i] = i % 3 == 2 ? random.nextFloat(0, 500) : random.nextFloat(-40000, 40000);
+        float cx = -7.25f, cy = 32.6f;
+        for (float units : new float[]{0, 1, 137.7f}) {
+            driver.run(xy, n, cx, cy, units, out);
+            for (int i = 0; i < n; i++) if (distance(xy, n, i, cx, cy, units) != out[i]) throw new ArithmeticException("distance check");
+        }
+        for (boolean grid : new boolean[]{true, false}) {
+            int[] result = new int[grid ? 4*n : n], expected = new int[result.length];
+            float scale = grid ? 301.3f : 20000;
+            driver.combat(grid, triples, n, cx, cy, scale, result);
+            CombatBatch.calculate(grid, triples, 0, n, cx, cy, scale, expected, 0);
+            if (!Arrays.equals(result, expected)) throw new ArithmeticException(grid ? "grid check" : "range check");
+        }
+        trade(new int[]{3, 5, 7, 7, 3, 8, 2}, 1, 0);
+    }
+
+    private static float distance(float[] xy, int n, int i, float cx, float cy, float units) {
+        float dx = cx - xy[i], dy = cy - xy[n + i];
+        float squared = dx * dx + dy * dy;
+        return units == 0 ? squared : (float)Math.sqrt(squared) / units;
     }
 
     static void stop() {
@@ -74,19 +114,15 @@ final class CudaWork {
     // While the GPU handles the tail, the calling thread and remaining CPU workers handle the prefix.
     static Future<float[]> submit(float[] x, float[] y, int n, float cx, float cy, float units) {
         return dispatch(n, 2, () -> {
-            int count = Math.min(CudaDriver.CAPACITY, n / 2);
+            int count = Math.min(GpuDriver.CAPACITY, n / 2);
             float[] xy = new float[2 * count];
             System.arraycopy(x, n - count, xy, 0, count);
             System.arraycopy(y, n - count, xy, count, count);
             return () -> {
                 float[] out = new float[count];
                 driver.run(xy, count, cx, cy, units, out);
-                for (int i : new int[]{0, count / 2, count - 1}) {
-                    float dx = cx - xy[i], dy = cy - xy[count + i];
-                    float d2 = dx * dx + dy * dy;
-                    float expected = units == 0 ? d2 : (float)Math.sqrt(d2) / units;
-                    if (expected != out[i]) throw new ArithmeticException("distance mismatch");
-                }
+                for (int i : new int[]{0, count / 2, count - 1})
+                    if (distance(xy, count, i, cx, cy, units) != out[i]) throw new ArithmeticException("distance mismatch");
                 return out;
             };
         });

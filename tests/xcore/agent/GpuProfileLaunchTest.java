@@ -4,7 +4,7 @@ import java.nio.file.*;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 
-/** Run in successive JVMs against an isolated copy of the packaged agent and a real CUDA driver. */
+/** Run in successive JVMs against an isolated copy of the packaged agent and a real GPU driver. */
 public final class GpuProfileLaunchTest {
     public static void main(String[] args) throws Exception {
         Path mod = Path.of(args[0]).toAbsolutePath();
@@ -14,11 +14,11 @@ public final class GpuProfileLaunchTest {
         AiPass.fixed = Agent.processors;
         CampaignWork.start(0);
         GpuRouter.enabled = true;
-        CudaWork.start(true);
+        GpuWork.start(true);
         long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
-        while (!CudaWork.available() && System.nanoTime() < end) Thread.sleep(10);
-        assert CudaWork.available() : System.getProperty("xcore.cuda.status");
-        String status = System.getProperty("xcore.cuda.profile", "");
+        while (!GpuWork.available() && System.nanoTime() < end) Thread.sleep(10);
+        assert GpuWork.available() : System.getProperty("xcore.gpu.status");
+        String status = System.getProperty("xcore.gpu.profile", "");
         byte[] initial = GpuProfileTest.state();
         if (launch == 1) {
             assert status.equals("new") : status;
@@ -52,6 +52,6 @@ public final class GpuProfileLaunchTest {
         assert !Arrays.equals(initial, after);
         Files.write(expected, after);
         System.out.println("GpuProfileLaunchTest passed launch=" + launch + " accepted=" + used + " " + GpuRouter.summary().strip());
-        // Let the real CUDA shutdown hook flush the profile.
+        // Let the real GPU shutdown hook flush the profile.
     }
 }

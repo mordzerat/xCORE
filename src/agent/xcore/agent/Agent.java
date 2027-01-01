@@ -24,11 +24,16 @@ public class Agent {
     static void release(int n) { if (slots != null && n > 0) slots.release(n); }
     static final String C = "com.fs.starfarer.combat.", API = "com.fs.starfarer.api.combat.";
     static final Set<String> SCRATCH = Set.of(C + "ai.N", C + "ai.movement.maneuvers.C");
+    /**
+     * Patched as it loads if possible. Changing a loaded class makes Java merge both constant tables,
+     * and then the long method the patcher shortened grows past the compiler's limit again.
+     */
+    static final String ATTACK = C + "ai.attack.AttackAIModule";
     static final String[] TARGETS = {C + "CombatEngine", C + "tasks.CombatTaskManager", C + "ai.N", API + "MutableStat",
         API + "StatBonus", API + "ShipwideAIFlags", "com.fs.util.container.repo.ObjectRepository",
-        C + "CombatFleetManager", C + "ai.attack.AttackAIModule", C + "ai.D", C + "ai.Object",
+        C + "CombatFleetManager", ATTACK, C + "ai.D", C + "ai.Object",
         "com.fs.starfarer.campaign.fleet.FleetMember", "com.fs.starfarer.loading.specs.HullVariantSpec", C + "ai.O00O", C + "E.G$o", C + "entities.Ship",
-        C + "ai.BasicShipAI", C + "ai.FighterAI", C + "ai.movement.maneuvers.oooO", C + "ai.movement.maneuvers.C",
+        C + "E.String", "com.fs.starfarer.util.DynamicStats", C + "ai.BasicShipAI", C + "ai.FighterAI", C + "ai.movement.maneuvers.oooO", C + "ai.movement.maneuvers.C",
         API + "listeners.CombatListenerUtil", "com.fs.starfarer.api.util.TimeoutTrackerMap", "com.fs.starfarer.api.impl.combat.MoteControlScript",
         "com.fs.starfarer.api.impl.combat.threat.ConstructionSwarmSystemScript"};
 
@@ -56,6 +61,7 @@ public class Agent {
         ClassLoader game = Agent.class.getClassLoader();
         List<Class<?>> classes = new ArrayList<>();
         for (String t : TARGETS) {
+            if (t.equals(ATTACK)) continue;
             try { classes.add(Class.forName(t, SCRATCH.contains(t), game)); }
             catch (ClassNotFoundException e) { throw new IllegalStateException("this game version is not supported (" + t + ")"); }
         }
@@ -77,17 +83,23 @@ public class Agent {
         boolean ok = false;
         try {
             inst.retransformClasses(all);                       // check only
-            check(shared);
+            check(shared, classes.stream().anyMatch(c -> c.getName().equals(ATTACK)));
             for (String s : SCRATCH) copyScratch((Map<?, ?>) shared.get("slots"), Class.forName(s, true, game));
             AiPass.search = search(Class.forName(C + "ai.O00O", false, game), (String) shared.get("search"));
             shared.put("apply", true);
             inst.retransformClasses(all);
-            check(shared);
+            try { Class.forName(ATTACK, false, game); }
+            catch (ClassNotFoundException e) { throw new IllegalStateException("this game version is not supported (" + ATTACK + ")"); }
+            check(shared, true);
             ok = true;
         } finally {
             if (!ok) {
                 inst.removeTransformer(patcher);
-                if (shared.containsKey("apply")) inst.retransformClasses(all);
+                if (shared.containsKey("apply")) {
+                    inst.retransformClasses(all);
+                    for (Class<?> c : inst.getAllLoadedClasses())
+                        if (c.getName().equals(ATTACK) && c.getClassLoader() == shared.get("loader") && !classes.contains(c)) inst.retransformClasses(c);
+                }
             }
         }
         AiPass.patches = shared;
@@ -117,12 +129,12 @@ public class Agent {
         try { optional(inst, urls, "ModPatcher", ModWork.class); }
         catch (Throwable t) { System.err.println("XCORE mod adapters unavailable: " + t); }
         GpuRouter.enabled = option(args, "adaptive").equals("1");
-        System.setProperty("xcore.cuda.adaptive", Boolean.toString(GpuRouter.enabled));
-        try { CombatBatch.cudaThreshold = Math.max(-1, Integer.parseInt(option(args, "combatCuda"))); }
-        catch (NumberFormatException e) { System.err.println("XCORE ignoring invalid combat CUDA threshold"); }
-        System.setProperty("xcore.cuda.combat.threshold", Integer.toString(CombatBatch.cudaThreshold));
-        try { CudaWork.start(option(args, "cuda").equals("1")); }
-        catch (Throwable t) { System.err.println("XCORE CUDA unavailable: " + t); }
+        System.setProperty("xcore.gpu.adaptive", Boolean.toString(GpuRouter.enabled));
+        try { CombatBatch.gpuThreshold = Math.max(-1, Integer.parseInt(option(args, "combatGpu"))); }
+        catch (NumberFormatException e) { System.err.println("XCORE ignoring invalid combat GPU threshold"); }
+        System.setProperty("xcore.gpu.combat.threshold", Integer.toString(CombatBatch.gpuThreshold));
+        try { GpuWork.start(option(args, "gpu").equals("1")); }
+        catch (Throwable t) { System.err.println("XCORE GPU unavailable: " + t); }
     }
 
     /** Stop just the AI transformer. Retransform in one operation so a failure cannot restore half the group. */
@@ -207,10 +219,10 @@ public class Agent {
         throw new IllegalStateException("this game version is not supported (weapon targeting)");
     }
 
-    static void check(Map<String, Object> shared) {
+    static void check(Map<String, Object> shared, boolean attack) {
         if (shared.get("error") != null) throw new IllegalStateException("this game version is not supported (" + shared.get("error") + ")");
         Set<?> done = (Set<?>) shared.get("patched");
-        for (String t : TARGETS) if (!done.contains(t.replace('.', '/'))) throw new IllegalStateException("could not patch " + t);
+        for (String t : TARGETS) if ((attack || !t.equals(ATTACK)) && !done.contains(t.replace('.', '/'))) throw new IllegalStateException("could not patch " + t);
     }
 
     /** The class is already initialized, so carry its current values over to the per-thread copies. */

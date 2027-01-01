@@ -16,9 +16,11 @@ public final class NearbySet extends AbstractSet<Object> {
     private int size;
     private final LinkedHashSet<Object> expected = CHECK ? new LinkedHashSet<>() : null;
 
-    @Override public boolean addAll(Collection<?> c) {
+    @Override public boolean addAll(Collection<?> c) { return addAll(Local.get().table, c); }
+
+    /** One search adds many lists, so the caller looks its table up once. */
+    boolean addAll(Table t, Collection<?> c) {
         if (plain != null) return plain.addAll(c);
-        Table t = Local.get().table;
         if (t.owner != this) { t.owner = this; renew(t); }
         int before = size;
         if (c instanceof ArrayList<?> l) for (int i = 0, n = l.size(); i < n; i++) put(t, l.get(i)); else for (Object o : c) put(t, o);

@@ -18,7 +18,7 @@ final class LunaConfig {
 
         int threads = defaults.threads();
         addRadio(MOD, "xcoreThreadMode", "Combat AI",
-                "[Adaptive] starts at half the CPU budget or the full budget in crowded fights. [Off] disables combat and campaign patches, jobs and CUDA.",
+                "[Adaptive] starts at half the CPU budget or the full budget in crowded fights. [Off] disables combat and campaign patches, jobs and GPU work.",
                 switch (threads) { case -1 -> "Adaptive"; case 0 -> "All available"; case 1 -> "Off"; default -> "Fixed"; },
                 "Adaptive,All available,Fixed,Off", "CPU");
         number("xcoreThreads", "Fixed combat threads", "Used only in [Fixed] mode. Counts include the game thread.",
@@ -42,15 +42,15 @@ final class LunaConfig {
         number("xcoreCampaignThreads", "Fixed campaign threads", "Used only in [Fixed] mode, within the total CPU budget.",
                 campaign >= 2 ? campaign : Math.max(2, processors), 2, processors, "CPU");
 
-        addBoolean(MOD, "xcoreCuda", "Use CUDA",
-                "Run supported calculations on an NVIDIA GPU. The CPU takes over when CUDA is unavailable.", defaults.cuda(), "GPU");
-        addBoolean(MOD, "xcoreAdaptiveCuda", "Adaptive GPU routing",
-                "Learn which batches run faster on the GPU. Disable to use fixed thresholds.", defaults.adaptiveCuda(), "GPU");
-        int threshold = defaults.combatCuda();
-        addRadio(MOD, "xcoreCombatCudaMode", "Combat GPU threshold",
+        addBoolean(MOD, "xcoreGpu", "Use the GPU",
+                "Run supported calculations on your graphics card through OpenCL. The CPU takes over when no suitable card is found.", defaults.gpu(), "GPU");
+        addBoolean(MOD, "xcoreAdaptiveGpu", "Adaptive GPU routing",
+                "Learn which batches run faster on the GPU. Disable to use fixed thresholds.", defaults.adaptiveGpu(), "GPU");
+        int threshold = defaults.combatGpu();
+        addRadio(MOD, "xcoreCombatGpuMode", "Combat GPU threshold",
                 "[Follow routing] uses the routing setting above. [Classic] requires 2,048 grid objects or 4,096 range candidates.",
                 threshold < 0 ? "Follow routing" : threshold == 0 ? "Classic" : "Custom", "Follow routing,Classic,Custom", "GPU");
-        number("xcoreCombatCudaThreshold", "Custom minimum batch size",
+        number("xcoreCombatGpuThreshold", "Custom minimum batch size",
                 "Used only in [Custom] mode for combat grids and range searches. Smaller batches stay on the CPU.",
                 threshold > 0 ? threshold : 4096, 1, 65536, "GPU");
 
@@ -84,8 +84,15 @@ final class LunaConfig {
         String tab = "Combat visuals";
         addText(MOD, "xcoreDetailHelp", "Requires the Fast Rendering fork. Saves apply to combat visuals only.", tab);
         addRadio(MOD, "xcoreDetail", "Visual preset",
-                "[ULTRA] keeps full detail. [PERFORMANCE] targets 26 FPS with the strongest reductions. [CUSTOM] uses the controls below.",
+                "[ULTRA] keeps full detail. [PERFORMANCE] targets 26 FPS with the strongest reductions, including no new engine trails. [CUSTOM] uses the controls below.",
                 "ULTRA", "CUSTOM,PERFORMANCE,ULTRA", tab);
+        if (Boolean.getBoolean("fr.detail.auto.supported")) {
+            addBoolean(MOD, "xcoreAutoDetail", "Switch to PERFORMANCE when slow",
+                    "In battles that stay below the first frame rate, use PERFORMANCE until they stay above the second. Then your preset returns.", true, tab);
+            number("xcoreAutoLow", "Switch below (FPS)", "Applies after about a second below this frame rate.", 12, 5, 60, tab);
+            number("xcoreAutoHigh", "Return above (FPS)",
+                    "Applies after about five seconds above this frame rate, and later if your preset was too slow last time.", 16, 6, 90, tab);
+        }
         number("xcoreTargetFps", "Target FPS", "Reduce cosmetic detail below this frame rate and restore it as performance recovers.",
                 26, 15, 120, tab);
         number("xcoreParticles", "Minimum particles (%)", "Lowest share of cosmetic smoke, glow and trail particles to draw.",
@@ -110,11 +117,11 @@ final class LunaConfig {
                     case "Fixed" -> number("xcoreCampaignThreads", 2, campaign);
                     case null, default -> campaign;
                 },
-                flag("xcoreCuda", defaults.cuda()), flag("xcoreAdaptiveCuda", defaults.adaptiveCuda()),
-                switch (LunaSettings.getString(MOD, "xcoreCombatCudaMode")) {
+                flag("xcoreGpu", defaults.gpu()), flag("xcoreAdaptiveGpu", defaults.adaptiveGpu()),
+                switch (LunaSettings.getString(MOD, "xcoreCombatGpuMode")) {
                     case "Follow routing" -> -1;
                     case "Classic" -> 0;
-                    case "Custom" -> number("xcoreCombatCudaThreshold", 1, threshold);
+                    case "Custom" -> number("xcoreCombatGpuThreshold", 1, threshold);
                     case null, default -> threshold;
                 },
                 switch (LunaSettings.getString(MOD, "xcoreJobMode")) {
@@ -165,6 +172,10 @@ final class LunaConfig {
             case null, default -> "ULTRA";
         };
         System.setProperty("fr.detail.menu", detail);
+        if (!Boolean.getBoolean("fr.detail.auto.supported")) return;
+        int low = Math.min(60, number("xcoreAutoLow", 5, 12));
+        System.setProperty("fr.detail.auto.menu", flag("xcoreAutoDetail", true)
+                ? low + "," + Math.max(low + 1, number("xcoreAutoHigh", 6, 16)) : "off");
     }
 
     private record StatusListener(boolean fallback, boolean stagger, int frames) implements LunaSettingsListener {

@@ -21,7 +21,7 @@ Both commands replace the three built JARs in this checkout. `JobQueueTest`, `Jo
 
 `LunaMenu` reads the active xCORE panel in LunaLib 2.1.0 to dim and disable inactive controls. It uses unsaved edits from other tabs and the visible controls without changing the startup configuration. If the panel API changes, xCORE logs a warning and skips dimming.
 
-Run `./build.ps1 -Test` without FR to check the xCORE startup agent on RC10. The startup transformer runs before the engine loads and normalizes illegal member names for Java 28. The mod still activates its normal patches dynamically. With `-FastRendering`, FR handles these names and engine tests use the installed `starsector-core/fr.jar` instead. Add `-TestCuda` on a CUDA machine to compare device output with Java and exercise the combined CPU and GPU path.
+Run `./build.ps1 -Test` without FR to check the xCORE startup agent on RC10. The startup transformer runs before the engine loads and normalizes illegal member names for Java 28. The mod still activates its normal patches dynamically. With `-FastRendering`, FR handles these names and engine tests use the installed `starsector-core/fr.jar` instead. Add `-TestGpu` on a machine with an OpenCL graphics card to compare device output with Java and exercise the combined CPU and GPU path.
 
 `CampaignTest` compares deterministic RC10 fixtures before and after agent attachment. The suite uses the host's actual processor count and simulates 1, 2, 16 and 24 available processors. An intentional worker exception checks serial recovery.
 
@@ -66,11 +66,11 @@ Only `BasicShipAI` and `FighterAI` go to workers. Any other returned AI runs on 
 
 ## Combat batches
 
-`GpuRouter` keeps two size bands per doubling for each CUDA operation. The size is the number of items, or active offers in the second half for trade. Five CPU samples and five split samples are collected across calls, without repeating game work. Timing starts on packed input and ends when the caller has its result. The comparison covers the device snapshot, submission, CPU prefix, readback and validation. It excludes shared input gathering and later engine work.
+`GpuRouter` keeps two size bands per doubling for each GPU operation. The size is the number of items, or active offers in the second half for trade. Five CPU samples and five split samples are collected across calls, without repeating game work. Timing starts on packed input and ends when the caller has its result. The comparison covers the device snapshot, submission, CPU prefix, readback and validation. It excludes shared input gathering and later engine work.
 
-CUDA needs a median saving above 10% and 1 microsecond to win a band. An existing win needs more than 4% and 1 microsecond to stay active. Each band samples again after 256 eligible calls on CUDA or 1,024 on CPU. Late results immediately trigger CPU routing. Missing capacity contributes no timing. `GpuRouter.summary()` reports each observed band's lower bound, medians in nanoseconds, completed comparisons and misses.
+The GPU needs a median saving above 10% and 1 microsecond to win a band. An existing win needs more than 4% and 1 microsecond to stay active. Each band samples again after 256 eligible calls on the GPU or 1,024 on CPU. Late results immediately trigger CPU routing. Missing capacity contributes no timing. `GpuRouter.summary()` reports each observed band's lower bound, medians in nanoseconds, completed comparisons and misses.
 
-`GpuProfile` loads a matching profile after CUDA self-tests and before accepting work. When `com.fs.starfarer.settings.paths.saves` is set, writes go to `common/xCORE/` under that directory. A missing profile can be imported from the mod's `profiles/` directory, which remains the fallback for launchers without the saves property. The file name uses a digest of the GPU UUID, CUDA driver API version, platform, JVM feature version, available processors, CPU settings and profile format version. The raw device ID stays in memory. The profile includes the last CPU or GPU decision, medians, comparison and miss counts, unfinished samples and the remaining calls until the next probe. No game state is stored.
+`GpuProfile` loads a matching profile after the GPU self-tests and before accepting work. When `com.fs.starfarer.settings.paths.saves` is set, writes go to `common/xCORE/` under that directory. A missing profile can be imported from the mod's `profiles/` directory, which remains the fallback for launchers without the saves property. The file name uses a digest of the card's name, vendor, memory, OpenCL version and driver version, the platform, JVM feature version, available processors, CPU settings and profile format version. The raw device ID stays in memory. The profile includes the last CPU or GPU decision, medians, comparison and miss counts, unfinished samples and the remaining calls until the next probe. No game state is stored.
 
 The background writer checks for changes every 30 seconds and flushes at normal shutdown. It snapshots each band under its own lock, then writes a temporary file and atomically replaces the previous file. Reads check the size, checksum, version, device key and band data before installing any state. Bump `GpuProfile.VERSION` when changing how timings or bands are interpreted. Keep profiles out of release archives.
 
@@ -78,21 +78,23 @@ The background writer checks for changes every 30 seconds and flushes at normal 
 
 `RangePatcher` checks the loader, class file checksums, method signatures and range calls for each supported utility. `RangeWork` keeps candidates in order and uses the radius rules of the original overload. Unknown entity types use the original list. None of these utilities is a runtime dependency.
 
-`BattleTest` compares grid cells and list order before and after agent attachment. When the supported mod JARs are present, it loads the range methods in a separate class loader. The device test checks both combat kernels against Java, including batches that end partway through a CUDA block.
+`BattleTest` compares grid cells and list order before and after agent attachment. When the supported mod JARs are present, it loads the range methods in a separate class loader. The device test checks both combat kernels against Java, including batches that end partway through a work group.
 
 ## Mod integration checks
 
-`-TestMods` adds a full compatibility test for the specific mod builds listed in [Mod coverage](MODS.md). Use this switch only with that set of installed JARs. It reads installed JARs including disabled mods through a separate class loader and leaves launcher settings unchanged. Combine it with `-FastRendering -TestCuda` to exercise CUDA on the host and the CPU path with two logical processors.
+`-TestMods` adds a full compatibility test for the specific mod builds listed in [Mod coverage](MODS.md). Use this switch only with that set of installed JARs. It reads installed JARs including disabled mods through a separate class loader and leaves launcher settings unchanged. Combine it with `-FastRendering -TestGpu` to exercise the GPU on the host and the CPU path with two logical processors.
 
 `ModTest` verifies transformed bytecode with the JDK class file verifier and compares live fixtures before and after agent attachment. It also checks changed coordinates, nested traversal, unsupported object types and stable ties. To support a new version, review the affected arithmetic and traversal, update the class checksum only after confirming the semantics and rerun these checks.
 
 ## Shared workers
 
-The game thread snapshots inputs and keeps all engine references. `CampaignWork` splits numerical work into disjoint ranges. xCORE reserves one thread for the caller and shares the remaining slots with Jobs API clients, combat helpers and the CUDA submission thread. Jobs never wait for the game thread.
+The game thread snapshots inputs and keeps all engine references. `CampaignWork` splits numerical work into disjoint ranges. xCORE reserves one thread for the caller and shares the remaining slots with Jobs API clients, combat helpers and the GPU submission thread. Jobs never wait for the game thread.
 
 `CursorWork` validates both endpoints when consuming a predicted distance. `OrbitWork` keys directions by exact float radians. `MarketWork` retains insertion order for equal remainders and defers changes until both distributions finish. Unsupported inputs take the original engine path.
 
-`CudaDriver` uses the Java foreign function API and the installed NVIDIA driver. Its private CUDA context lives on one daemon. Distance, grid and range kernels use explicit round-to-nearest operations. Trade matching uses integer quantities. A separate snapshot protects the next frame from late results. Readback errors or a failed sample check disable CUDA for the session. A missed deadline recomputes that batch on the CPU.
+`GpuDriver` uses the Java foreign function API and the OpenCL library installed with the graphics driver. Its private context lives on one daemon, and the kernels are OpenCL C source at the end of the file. They must give Java's single precision results bit for bit. `FP_CONTRACT OFF` keeps the compiler from fusing a multiply and an add, which would round once instead of twice. Division and square roots use OpenCL's correctly rounded option. Cards without that option do those two steps in double precision, and cards with neither are refused. Test that second path on any card with `-Dxcore.opencl.wide=true`. Results below about 1e-38 may become zero on cards that flush them. Trade matching uses integer quantities.
+
+At startup `GpuWork` compares thousands of uneven values with Java and tries the next card if one differs. A separate snapshot protects the next frame from late results. Readback errors or a failed sample check disable the GPU for the session. A missed deadline recomputes that batch on the CPU.
 
 ## Try it in the game
 

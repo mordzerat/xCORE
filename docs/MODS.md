@@ -1,6 +1,6 @@
 # xCORE 2.6.0-rc.1 mod coverage
 
-The adapter tests with CUDA enabled and with two CPU threads and CUDA disabled each verified 226 hooks in 150 classes across 18 projects, with zero classes skipped. Each entry counts a call or selection step that can use xCORE when the class version, input and available workers match. The counts exclude the six LazyLib and 15 mod range methods added in 2.1.0. They measure coverage only. They do not predict frame rate or GPU utilization.
+The adapter tests with the GPU enabled and with two CPU threads and the GPU disabled each verified 226 hooks in 150 classes across 18 projects, with zero classes skipped. Each entry counts a call or selection step that can use xCORE when the class version, input and available workers match. The counts exclude the six LazyLib and 15 mod range methods added in 2.1.0. They measure coverage only. They do not predict frame rate or GPU utilization.
 
 See [tested versions](../README.md#tested-versions) for Java, Mikohime, FR, LunaLib, LazyLib and startup tools. **All adapters are optional.** xCORE compares compiled classes with [known checksums](../src/patcher/xcore/patch/ModTargets.java). A build with the same version label can still differ. When a class fails the check, its original implementation stays in place.
 
@@ -52,7 +52,7 @@ These mods let xCORE run the game's AI inside their ships on workers. xCORE does
 
 ## What moves to workers
 
-- In recognized loops, xCORE copies locations once it identifies the query centre. It can split distance and squared distance calculations from 128 remaining entries. Adaptive routing times these operations separately. Fixed routing allows CUDA from 512 entries. The game still runs its filters, checks both live positions and takes the original path for changed coordinates. Nested queries invalidate earlier predictions.
+- In recognized loops, xCORE copies locations once it identifies the query centre. It can split distance and squared distance calculations from 128 remaining entries. Adaptive routing times these operations separately. Fixed routing allows the GPU from 512 entries. The game still runs its filters, checks both live positions and takes the original path for changed coordinates. Nested queries invalidate earlier predictions.
 - LazyLib uses double-precision `Math.hypot` for some distances. CPU workers keep that arithmetic, including the neural shard selection in Random Assortment of Things. The ship on the first equal distance still wins.
 - AoTD internal trade starts batching at eight commodity groups and 256 active offers. Adaptive routing learns from the number of active offers in the second half. Fixed routing requires at least 128 groups and 2,048 active offers in that half. The original caller records each transfer in order and runs the save checkpoints. Unsupported shapes and exceptionally large buffers keep the original loop.
 

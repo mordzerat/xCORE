@@ -34,7 +34,7 @@ public final class AiPass {
     static final int FAIL_AT = Integer.getInteger("xcore.failtest", -1); // test aids
     static final boolean STRESS = Boolean.getBoolean("xcore.stress");
 
-    /** AI timings do not measure the cost of numeric batches or CUDA submissions. */
+    /** AI timings do not measure the cost of numeric batches or GPU submissions. */
     static int computeThreads() { return fixed > 0 ? fixed : Agent.processors; }
 
     static void enable(int threads) {
@@ -239,6 +239,7 @@ public final class AiPass {
     private static void forget() {
         battle = null;
         Stagger.clear();
+        Outlines.clear();
         due.clear(); searched.clear(); aims.clear(); byShip.clear(); Ranges.clear(); Ranges.serial = false;
         Local.forgetGame();
         if (workers != null) for (Worker w : workers) if (w != null) w.local.forget();

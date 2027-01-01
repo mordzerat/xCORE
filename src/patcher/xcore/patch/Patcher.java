@@ -16,7 +16,7 @@ public class Patcher implements ClassFileTransformer {
         AIM = C + "ai/O00O", NEARBY = C + "E/G$o", SHIP = C + "entities/Ship", BASIC = C + "ai/BasicShipAI", FIGHTER = C + "ai/FighterAI",
         APPROACH = C + "ai/movement/maneuvers/C", LISTENERS = API + "listeners/CombatListenerUtil", MOTES = "com/fs/starfarer/api/impl/combat/MoteControlScript",
         TIMEOUTS = "com/fs/starfarer/api/util/TimeoutTrackerMap", SWARM = "com/fs/starfarer/api/impl/combat/threat/ConstructionSwarmSystemScript",
-        SEQUENCE = C + "ai/movement/maneuvers/oooO", MANEUVER = C + "ai/movement/maneuvers/N";
+        ATTACK = C + "ai/attack/AttackAIModule", OUTLINE = C + "E/String", DYNAMIC = "com/fs/starfarer/util/DynamicStats", SEQUENCE = C + "ai/movement/maneuvers/oooO", MANEUVER = C + "ai/movement/maneuvers/N";
     /** Scratch field owner, name and type to slot. The ship list must be slot 0, which AiPass clears every pass. */
     final Map<String, Integer> slots = new HashMap<>();
     final Set<String> patched = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -52,18 +52,22 @@ public class Patcher implements ClassFileTransformer {
                     pass(n);
                     CombatHooks.removals(n);
                     expect(locked(n, m -> Set.of("addObject", "removeObject", "isShipAlive").contains(m.name)) == 3, "engine lists");
+                    CombatHooks.alive(n);
                     customData(n);
                     end(n);
                 }
                 case TASKS -> expect(locked(n, m -> (m.access & (ACC_PUBLIC | ACC_STATIC)) == ACC_PUBLIC) > 10, "fleet orders");
-                case SCRATCH -> expect(locked(n, m -> m.desc.equals("(L" + C + "entities/Ship;)L" + FLAGS + ";")) == 1, "AI flag lookup");
+                case SCRATCH -> {
+                    CombatHooks.blockers(n);
+                    expect(locked(n, m -> m.desc.equals("(L" + C + "entities/Ship;)L" + FLAGS + ";")) == 1, "AI flag lookup");
+                }
                 // Lists are created on first use.
                 case REPO -> {
                     CombatHooks.repository(n);
                     expect(guard(n, m -> m.name.equals("getList") && m.desc.equals("(Ljava/lang/Class;)Ljava/util/List;"), true) == 1, "object lists");
                 }
                 case C + "CombatFleetManager" -> CombatHooks.members(n);
-                case C + "ai/attack/AttackAIModule" -> { CombatHooks.retry(n); CombatHooks.evaluation(n); }
+                case ATTACK -> { CombatHooks.retry(n); CombatHooks.evaluation(n); }
                 case C + "ai/D" -> CombatHooks.timer(n, "(F)L" + C + "ai/D$o;");
                 case C + "ai/Object" -> CombatHooks.timer(n, "(FL" + C + "ai/D;Lorg/lwjgl/util/vector/Vector2f;Lorg/lwjgl/util/vector/Vector2f;Z)V");
                 case AIM -> aim(n);
@@ -75,6 +79,8 @@ public class Patcher implements ClassFileTransformer {
                 case SWARM -> expect(locked(n, m -> m.name.equals("init") && m.desc.equals("()V") && (m.access & ACC_STATIC) != 0) == 1, "swarm list");
                 case NEARBY -> CombatHooks.nearby(n);
                 case SHIP -> ship(n);
+                case OUTLINE -> CombatHooks.outline(n, this);
+                case DYNAMIC -> CombatHooks.dynamic(n, this);
                 case BASIC, FIGHTER -> expect(view(n, "getCurrentManeuver", MANEUVER, "maneuver") == 1, "current maneuver");
                 case SEQUENCE -> sequence(n);
                 case MEMBER -> strength(n);
@@ -85,6 +91,7 @@ public class Patcher implements ClassFileTransformer {
             }
             if (!changed && !target) return null;
             ClassWriter w = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            if (name.equals(ATTACK)) shorten(n, w);
             n.accept(w);
             byte[] out = w.toByteArray();
             patched.add(name);
@@ -93,6 +100,25 @@ public class Patcher implements ClassFileTransformer {
             shared.putIfAbsent("error", name.substring(name.lastIndexOf('/') + 1) + ": " + t.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Java never compiles a method above 8,000 bytes unless -XX:-DontCompileHugeMethods is set. The attack AI's target evaluation
+     * has 8,146. Constants among the first 255 need two bytes instead of three, so give those places to the long method.
+     * One call for weapon.getDamage().getDamage() saves five bytes each time. Together they bring it below the limit.
+     */
+    static void shorten(ClassNode n, ClassWriter w) {
+        MethodNode longest = null;
+        for (MethodNode m : n.methods) if (longest == null || m.instructions.size() > longest.instructions.size()) longest = m;
+        for (AbstractInsnNode i : longest.instructions)
+            if (i instanceof LdcInsnNode l && !(l.cst instanceof Long) && !(l.cst instanceof Double)) w.newConst(l.cst);
+        String weapon = C + "systems/Q", damage = C + "E/F";
+        for (AbstractInsnNode i : longest.instructions.toArray())
+            if (i instanceof MethodInsnNode a && a.owner.equals(weapon) && a.name.equals("getDamage") && a.desc.equals("()L" + damage + ";") &&
+                    a.getNext() instanceof MethodInsnNode b && b.owner.equals(damage) && b.name.equals("getDamage") && b.desc.equals("()F")) {
+                longest.instructions.remove(a);
+                longest.instructions.set(b, new MethodInsnNode(INVOKESTATIC, "xcore/agent/CombatCache", "damage", "(L" + weapon + ";)F", false));
+            }
     }
 
     static boolean fail(String what) { throw new IllegalStateException("unexpected code: " + what); }

@@ -35,6 +35,15 @@ public final class CombatCache {
             members.putIfAbsent(new Lookup(entries, ship, ship.getWing(), entries.size()), new Member(answer));
     }
 
+    /** Shortens the attack AI's longest method, so that Java compiles it. */
+    public static float damage(com.fs.starfarer.combat.systems.Q weapon) { return weapon.getDamage().getDamage(); }
+
+    /** The game searches its add and remove lists only after a ship was removed once. For any other ship both searches end in "alive". */
+    public static int alive(ShipAPI ship) {
+        if (ship == null || ship.isHulk() || !(ship.getHitpoints() > 0)) return 0;
+        return ship instanceof com.fs.starfarer.combat.entities.Ship s && !s.wasRemoved() ? 1 : -1;
+    }
+
     public static Set<?> nearby(List<?>[][] grid, int width, int height, int left, int right, int bottom, int top) {
         left = Math.max(0, left);
         right = Math.min(width - 1, right);
@@ -46,9 +55,10 @@ public final class CombatCache {
             if (known != null) return known;
         }
         NearbySet result = new NearbySet();
+        NearbySet.Table table = Local.get().table;
         for (int x = left; x <= right; x++) for (int y = bottom; y <= top; y++) {
             List<?> bucket = grid[x][y];
-            if (bucket != null) result.addAll(bucket);
+            if (bucket != null) result.addAll(table, bucket);
         }
         // Each caller gets its own iterator. The engine never mutates a completed search.
         if (key != null && areas.size() < 2048 && result.size() <= 4096) areas.putIfAbsent(key, result);

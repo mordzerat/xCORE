@@ -3,13 +3,13 @@ param(
     [string]$Jdk = $env:JAVA_HOME,
     [switch]$Test,
     [switch]$Package,
-    [switch]$TestCuda,
+    [switch]$TestGpu,
     [switch]$TestMods,
     [switch]$FastRendering,
     [string]$LunaLib
 )
 $ErrorActionPreference = 'Stop'
-if ($TestCuda -or $TestMods) { $Test = $true }
+if ($TestGpu -or $TestMods) { $Test = $true }
 if (-not $Game -or -not (Test-Path -LiteralPath "$Game\starsector-core\starfarer.api.jar" -PathType Leaf)) {
     throw 'Set STARSECTOR_HOME or pass -Game to the Starsector installation containing starsector-core\starfarer.api.jar.'
 }
@@ -83,9 +83,9 @@ if ($Test -or $Package) {
         '-Djava.awt.headless=true', "-Djava.library.path=$coreDir\native\windows")
     & "$Jdk\bin\java.exe" @options -classpath "$work\tests;$testClasspath" xcore.agent.GpuProfileTest $work
     if ($LASTEXITCODE) { throw 'GPU profile checks failed' }
-    if ($TestCuda) {
-        & "$Jdk\bin\java.exe" -ea --enable-native-access=ALL-UNNAMED -classpath "$work\tests;$agent" xcore.agent.CudaTest
-        if ($LASTEXITCODE) { throw 'CUDA device checks failed' }
+    if ($TestGpu) {
+        & "$Jdk\bin\java.exe" -ea --enable-native-access=ALL-UNNAMED -classpath "$work\tests;$agent" xcore.agent.GpuTest
+        if ($LASTEXITCODE) { throw 'GPU device checks failed' }
         # Keep hardware test measurements out of the installed mod and release ZIP.
         $profileMod = "$work\launch-test\xCORE"
         New-Item -Type Directory -Path "$profileMod\agent" -Force | Out-Null
@@ -95,16 +95,16 @@ if ($Test -or $Package) {
             if ($LASTEXITCODE) { throw "GPU profile launch $run failed" }
         }
     }
-    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','CombatCacheTest','StaggerTest','PatchTest','SharedDataTest','SplitAiTest','CampaignTest')
+    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','CombatCacheTest','StaggerTest','PatchTest','SharedDataTest','OutlineTest','SplitAiTest','CampaignTest')
     if ($TestMods) { $suite += 'ModTest' }
     foreach ($testName in $suite) {
-        $useRenderer = $FastRendering -and $testName -in 'PatchTest','SharedDataTest','SplitAiTest','CampaignTest','ModTest'
+        $useRenderer = $FastRendering -and $testName -in 'PatchTest','SharedDataTest','OutlineTest','SplitAiTest','CampaignTest','ModTest'
         $extra = @()
         if ($useRenderer) {
             $extra = @('-Dlog4j.defaultInitOverride=true', '-javaagent:fr.jar', '--enable-native-access=ALL-UNNAMED')
             # Fast Rendering reads starfarer_obf.jar relative to the working directory.
             Push-Location -LiteralPath $coreDir
-        } elseif ($testName -in 'PatchTest','SharedDataTest','SplitAiTest','CampaignTest','ModTest') {
+        } elseif ($testName -in 'PatchTest','SharedDataTest','OutlineTest','SplitAiTest','CampaignTest','ModTest') {
             $extra = @("-javaagent:$agent", '--enable-native-access=ALL-UNNAMED')
         }
         try {
@@ -112,7 +112,7 @@ if ($Test -or $Package) {
             foreach ($count in $counts) {
                 $cpu = @()
                 if ($count -gt 0) { $cpu = @("-XX:ActiveProcessorCount=$count") }
-                elseif ($TestCuda -and $testName -in 'CampaignTest','ModTest') { $cpu = @('-Dxcore.testCuda=true') }
+                elseif ($TestGpu -and $testName -in 'CampaignTest','ModTest') { $cpu = @('-Dxcore.testGpu=true') }
                 if ($testName -eq 'CampaignTest' -and (Test-Path -LiteralPath $lazy)) {
                     $cpu += "-Dxcore.testLazyLib=$lazy"
                     $cpu += "-Dxcore.testRangeMods=$($rangeMods.FullName -join ';')"

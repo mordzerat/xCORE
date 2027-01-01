@@ -73,12 +73,12 @@ public final class TradeWork {
                 ? GpuRouter.TRADE.route(tail)
                 : rows >= 128 && tail >= 2048 ? GpuRouter.FIXED : GpuRouter.CPU;
         long start = route.start();
-        var pending = route.gpu() ? CudaWork.submitTrade(input, rows) : null;
+        var pending = route.gpu() ? GpuWork.submitTrade(input, rows) : null;
         int split = pending == null ? rows : rows/2;
         CampaignWork.Range cpu = (from, to) -> match(input, moves, from, to, 3*rows);
         if (!CampaignWork.run(split, 4, CampaignWork.limit() - (pending == null ? 0 : 1), cpu))
             cpu.run(0, split);
-        boolean used = pending != null && CudaWork.collect(pending, 3*(input[3*split]-3*rows), moves);
+        boolean used = pending != null && GpuWork.collect(pending, 3*(input[3*split]-3*rows), moves);
         if (pending != null && !used) cpu.run(split, rows);
         return route.finish(start, pending != null, used);
     }

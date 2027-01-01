@@ -151,14 +151,14 @@ public final class ModTest {
             loader = mods;
             var before = geography();
             var original = List.of(trade(2,4), trade(21,40), trade(97,257));
-            boolean cuda = Boolean.getBoolean("xcore.testCuda");
+            boolean gpu = Boolean.getBoolean("xcore.testGpu");
             String path = Path.of(args[0]).toAbsolutePath().toString().replace('\\','/');
             ManagementFactory.getPlatformMBeanServer().invoke(new ObjectName("com.sun.management:type=DiagnosticCommand"),
-                "jvmtiAgentLoad", new Object[]{new String[]{"\"" + path + "=threads=0,campaign=0,cuda=" + (cuda ? 1 : 0) + "\""}},
+                "jvmtiAgentLoad", new Object[]{new String[]{"\"" + path + "=threads=0,campaign=0,gpu=" + (gpu ? 1 : 0) + "\""}},
                 new String[]{String[].class.getName()});
-            if (cuda) {
+            if (gpu) {
                 long until = System.nanoTime()+15_000_000_000L;
-                while ("initializing".equals(System.getProperty("xcore.cuda.status")) && System.nanoTime() < until) Thread.sleep(10);
+                while ("initializing".equals(System.getProperty("xcore.gpu.status")) && System.nanoTime() < until) Thread.sleep(10);
             }
             int hooks = 0, missing = 0;
             Path lib = Path.of(args[0]).toAbsolutePath().getParent().resolve("lib");
@@ -186,20 +186,20 @@ public final class ModTest {
             System.out.println("Mod checks: " + targets.size() + " classes, " + hooks + " hooks, " + missing + " skipped");
             assert original.equals(List.of(trade(2,4), trade(21,40), trade(97,257))) : "ordered commodity results";
             assert TradeWork.applied : "trade fallback";
-            assert TradeWork.deviceUsed == cuda : "trade CUDA " + System.getProperty("xcore.cuda.status");
+            assert TradeWork.deviceUsed == gpu : "trade GPU " + System.getProperty("xcore.gpu.status");
             GpuRouter.enabled = true;
             for (int i = 0; i < 12; i++) {
                 assert original.get(1).equals(trade(21,40));
                 distances();
             }
-            if (cuda) {
+            if (gpu) {
                 String routes = GpuRouter.summary();
                 assert routes.contains("TRADE[") && routes.contains("DISTANCE[") && routes.contains("SQUARED[") : routes;
             }
             assert before.equals(geography()) : "obstacle, mine or system radius";
             distances();
             assert !targets.isEmpty() && missing == 0;
-            if (cuda) CudaWork.stop();
+            if (gpu) GpuWork.stop();
             System.out.println("ModTest passed");
         }
     }

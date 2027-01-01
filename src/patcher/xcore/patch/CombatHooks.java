@@ -69,6 +69,125 @@ final class CombatHooks {
         expect(k == 1, "evaluation timer");
     }
 
+    private static final String OUTLINES = "xcore/agent/Outlines", VECTOR = "Lorg/lwjgl/util/vector/Vector2f;";
+
+    /** Calls a static check with the method's own arguments and returns early if it says so. */
+    private static InsnList leaveIf(String check) {
+        InsnList l = outlineCall(check, "Z");
+        LabelNode go = new LabelNode();
+        l.add(new JumpInsnNode(IFEQ, go));
+        l.add(new InsnNode(RETURN));
+        l.add(go);
+        l.add(new FrameNode(F_SAME, 0, null, 0, null));
+        return l;
+    }
+
+    private static InsnList outlineCall(String name, String result) {
+        InsnList l = new InsnList();
+        l.add(new VarInsnNode(ALOAD, 0));
+        l.add(new VarInsnNode(FLOAD, 1));
+        l.add(new VarInsnNode(ALOAD, 2));
+        l.add(new MethodInsnNode(INVOKESTATIC, OUTLINES, name, "(Ljava/lang/Object;F" + VECTOR + ")" + result, false));
+        return l;
+    }
+
+    /** Turning an outline: check, take its monitor, check again, run the game's own code, publish. */
+    static void outline(ClassNode n, Patcher p) {
+        for (MethodNode m : n.methods) if (m.name.equals("rotateAndTranslate") && m.desc.equals("(F" + VECTOR + ")V")) {
+            for (var i : m.instructions) expect(!(i instanceof VarInsnNode v) || v.var > 2 || v.getOpcode() < ISTORE, "outline arguments");
+            for (var i : m.instructions.toArray()) if (i.getOpcode() == RETURN) m.instructions.insertBefore(i, outlineCall("done", "V"));
+            m.instructions.insert(leaveIf("begin"));
+            expect(p.guard(n, x -> x == m, true) == 1, "outline");
+            m.instructions.insert(leaveIf("ready"));
+            return;
+        }
+        fail("outline");
+    }
+
+    /**
+     * Both lookups add a missing entry to a plain HashMap, and several AI threads can ask for the same ship.
+     * An entry that exists needs no lock. Adding one does, and so does looking again in case the map was growing.
+     */
+    static void dynamic(ClassNode n, Patcher p) {
+        int k = 0;
+        for (MethodNode m : n.methods) {
+            boolean stat = m.name.equals("getStat") && m.desc.equals("(Ljava/lang/String;)L" + STAT + ";");
+            if (!stat && !(m.name.equals("getMod") && m.desc.equals("(Ljava/lang/String;)L" + BONUS + ";"))) continue;
+            String type = stat ? STAT : BONUS;
+            FieldInsnNode map = null;
+            for (var i : m.instructions) if (i instanceof FieldInsnNode f && f.getOpcode() == GETFIELD && f.desc.equals("Ljava/util/Map;")) {
+                expect(map == null || map.name.equals(f.name), "dynamic stats");
+                map = f;
+            }
+            expect(map != null && map.owner.equals(n.name), "dynamic stats");
+            expect(p.guard(n, x -> x == m, true) == 1, "dynamic stats");
+            LabelNode miss = new LabelNode();
+            InsnList l = new InsnList();
+            l.add(new VarInsnNode(ALOAD, 0));
+            l.add(new FieldInsnNode(GETFIELD, n.name, map.name, map.desc));
+            l.add(new VarInsnNode(ALOAD, 1));
+            l.add(new MethodInsnNode(INVOKEINTERFACE, "java/util/Map", "get", "(Ljava/lang/Object;)Ljava/lang/Object;", true));
+            l.add(new TypeInsnNode(CHECKCAST, type));
+            l.add(new InsnNode(DUP));
+            l.add(new JumpInsnNode(IFNULL, miss));
+            l.add(new InsnNode(ARETURN));
+            l.add(miss);
+            l.add(new FrameNode(F_SAME1, 0, null, 1, new Object[]{type}));
+            l.add(new InsnNode(POP));
+            m.instructions.insert(l);
+            k++;
+        }
+        expect(k == 2, "dynamic stats");
+        expect(p.guard(n, m -> m.name.equals("removeUmodified") && m.desc.equals("()V"), true) == 1, "dynamic stats");
+    }
+
+    /** The line-of-fire check walks its own list of large ships. It gets an iterator over the ones near the line instead. */
+    static void blockers(ClassNode n) {
+        String thing = "L" + C + "E/OoOO;";
+        int k = 0;
+        for (MethodNode m : n.methods) if (m.desc.equals("(L" + SHIP + ";" + thing + VECTOR + VECTOR + "Z)Z"))
+            for (var i : m.instructions.toArray()) {
+                // The list itself is scratch data, which the patcher has already turned into a call and a cast.
+                if (!(i instanceof MethodInsnNode c) || !c.owner.equals("java/util/List") || !c.name.equals("iterator") || real(c).getOpcode() != CHECKCAST) continue;
+                InsnList l = new InsnList();
+                l.add(new VarInsnNode(ALOAD, 1));
+                l.add(new MethodInsnNode(INVOKEINTERFACE, C + "E/OoOO", "getLocation", "()" + VECTOR, true));
+                l.add(new VarInsnNode(ALOAD, 2));
+                l.add(new VarInsnNode(ALOAD, 3));
+                l.add(new MethodInsnNode(INVOKESTATIC, "xcore/agent/Blockers", "near", "(Ljava/util/List;" + VECTOR + VECTOR + VECTOR + ")Ljava/util/Iterator;", false));
+                m.instructions.insert(c, l);
+                m.instructions.remove(c);
+                k++;
+            }
+        expect(k == 1, "line of fire, found " + k);
+    }
+
+    /** Runs before the engine's list lock. The original decides whenever a ship was removed before. */
+    static void alive(ClassNode n) {
+        for (MethodNode m : n.methods) if (m.name.equals("isShipAlive") && m.desc.equals("(" + SHIP_API + ")Z")) {
+            // Exactly two lists, and the second answers "alive" both when the ship is in it and when it is not.
+            int lists = 0, removed = 0;
+            for (var i : m.instructions) if (i instanceof MethodInsnNode c) {
+                if (c.name.equals("contains")) lists++;
+                if (c.name.equals("wasRemoved")) removed++;
+            }
+            expect(lists == 3 && removed == 1, "ship alive");
+            LabelNode ask = new LabelNode();
+            InsnList l = new InsnList();
+            l.add(new VarInsnNode(ALOAD, 1));
+            l.add(new MethodInsnNode(INVOKESTATIC, CACHE, "alive", "(" + SHIP_API + ")I", false));
+            l.add(new InsnNode(DUP));
+            l.add(new JumpInsnNode(IFLT, ask));
+            l.add(new InsnNode(IRETURN));
+            l.add(ask);
+            l.add(new FrameNode(F_SAME1, 0, null, 1, new Object[]{INTEGER}));
+            l.add(new InsnNode(POP));
+            m.instructions.insert(l);
+            return;
+        }
+        fail("ship alive");
+    }
+
     static void members(ClassNode n) {
         String type = n.name + "$O0";
         String key = "Ljava/util/Set;" + SHIP_API;

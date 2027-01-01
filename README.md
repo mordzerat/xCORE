@@ -2,9 +2,16 @@
 
 **xCORE 2.6.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
 
-xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion. [Combining the two is not recommended](#prepatcher-conflicts).
+xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use a graphics card through OpenCL. xCORE works without Prepatcher and needs no save conversion. [Combining the two is not recommended](#prepatcher-conflicts).
 
 [Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Divisions](#divisions-command-and-control) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+
+## Unreleased changes
+
+- **OpenCL replaces CUDA.** The GPU calculations no longer need an NVIDIA card. xCORE picks a graphics card with an OpenCL driver, checks its answers against Java's and stays on the CPU if they differ. It has been tested on Windows with an RTX 3090. AMD, Intel and Linux are untested, and [reports are welcome](CONTRIBUTING.md#test-another-graphics-card).
+- The GPU settings have new names, so they start at their defaults: `xcoreGpu`, `xcoreAdaptiveGpu` and `xcoreCombatGpuThreshold`. GPU routing is learned again.
+- **Switch to PERFORMANCE when slow**, under **Combat visuals**, uses the PERFORMANCE preset in battles that stay below 12 FPS and returns to yours above 16. It is on by default and needs a Fast Rendering fork build newer than v1.2.0-rc.4.
+- Large battles reuse each ship's rotated outline within an AI update and skip ships far from a line of fire.
 
 ## Changes in 2.6.0-rc.1
 
@@ -68,7 +75,7 @@ When upgrading from 2.3.0, keep `mods/xCORE/profiles/` for the first launch so x
 
 ## Carrier benchmark
 
-1. Launch in windowed mode. Open **Missions** and select **xCORE - Carrier benchmark** for all four stages, or choose a single **xCORE** entry by DP. FR, LunaLib and CUDA are optional.
+1. Launch in windowed mode. Open **Missions** and select **xCORE - Carrier benchmark** for all four stages, or choose a single **xCORE** entry by DP. FR, LunaLib and a graphics card with OpenCL are optional.
 2. Deploy the Condor and unpause. Both fleets and the camera run automatically. Use normal game speed. Pausing or opening the command map suspends the timer.
 3. Read the results when combat pauses. Unpause to end the mission and return to the game.
 
@@ -90,12 +97,12 @@ With [LunaLib 2.1.0](https://github.com/Lukas22041/LunaLib/releases/tag/2.1.0) a
 | Tab | Controls | Applies |
 | --- | --- | --- |
 | CPU | Combat AI mode, total thread limit, campaign threads and staggering of heavy AI work | After restart. Staggering applies on save |
-| GPU | CUDA, adaptive routing and combat batch size | After restart |
+| GPU | OpenCL calculations, adaptive routing and combat batch size | After restart |
 | Background jobs | Worker limit and jobs during combat | After restart |
 | Interface | Combat status messages and, with compatible FR, FPS / Idle in combat, FPS / Idle in campaign and hardware readings | On save |
 | Combat visuals | Full or adaptive cosmetic detail in the [FR fork](https://github.com/mordzerat/starsector-render) v1.2.0-rc.3 | On save |
 
-**ULTRA** keeps full detail and is the default. **PERFORMANCE** targets 26 FPS, reducing new cosmetic particles down to 10%, fading small fighter glows at wide zoom and skipping new cosmetic debris under sustained load. Existing particles keep their visibility until they expire. **CUSTOM** lets you adjust the target, minimum particle share and both effect switches. Controls dim outside CUSTOM. These menu settings require LunaLib and a compatible FR build. They leave simulation settings alone.
+**ULTRA** keeps full detail and is the default. **PERFORMANCE** targets 26 FPS, reducing new cosmetic particles down to 10%, fading small fighter glows at wide zoom and skipping new cosmetic debris under sustained load. Existing particles keep their visibility until they expire. **CUSTOM** lets you adjust the target, minimum particle share and both effect switches. Controls dim outside CUSTOM. **Switch to PERFORMANCE when slow** replaces ULTRA or CUSTOM after about a second below 12 FPS and restores it after about five seconds above 16. If the battle slows down again right away, the next return waits longer. These menu settings require LunaLib and a compatible FR build. They leave simulation settings alone.
 
 Inactive settings are dimmed and keep their values. For example, choose **Custom** under **Combat GPU threshold** to edit the minimum batch size. Switching back to **Follow routing** dims that field again.
 
@@ -145,24 +152,26 @@ Automated tests cover the AI order, failures and both Divisions builds, with and
 
 - xCORE calculates fleet sensor cutoffs, circular orbit directions and producer and consumer shares. Large batches use multiple CPU threads.
 - It skips unrelated fleet pairs, unreachable jump points and empty memory updates. It totals faction trade shares in one pass.
-- Map selection, comm-relay system distances and nearby system, market and fleet searches can share distance calculations between the CPU and CUDA. The game still decides visibility, selection, range and ties.
+- Map selection, comm-relay system distances and nearby system, market and fleet searches can share distance calculations between the CPU and GPU. The game still decides visibility, selection, range and ties.
 - Mod callbacks, battle initiation, economic changes and fast-forward ticks stay in game order. Workers receive numbers copied from the game.
 
-CUDA starts automatically when supported. It needs an NVIDIA driver and Java native access. Mikohime can supply `--enable-native-access=ALL-UNNAMED`. Look for `XCORE CUDA` in the launcher output. With CUDA disabled, unavailable or late, the CPU handles the calculation. No CUDA toolkit is required.
+GPU calculations start automatically when a graphics card supports them. They need the OpenCL library that comes with the graphics driver and Java native access. Mikohime can supply `--enable-native-access=ALL-UNNAMED`. Look for `XCORE GPU` in the launcher output, which names the card in use. With the GPU disabled, unavailable or late, the CPU handles the calculation. No OpenCL toolkit is required.
+
+With several graphics cards, xCORE prefers one with its own memory, then the one with the most. Add `-Dxcore.opencl.device=` and part of a card's name to the Java options to choose another.
 
 ## Adaptive GPU routing
 
-By default, xCORE compares CPU-only time with the time to split a real batch between CPU and CUDA. This includes queueing, transfers, waiting and copying results. It learns separately for combat grids, range checks, distances, squared distances and AoTD trade matching. Each operation can use CUDA at some sizes and the CPU at others.
+By default, xCORE compares CPU-only time with the time to split a real batch between CPU and GPU. This includes queueing, transfers, waiting and copying results. It learns separately for combat grids, range checks, distances, squared distances and AoTD trade matching. Each operation can use the GPU at some sizes and the CPU at others.
 
-xCORE remembers its choices in `saves/common/xCORE/` when the launcher supplies the saves path. This keeps measurement updates out of AFAP's mod fingerprint. Launchers without a saves path still use `mods/xCORE/profiles/`. Changed measurements are saved every 30 seconds and on normal shutdown. A different GPU, CUDA driver API version or CPU budget starts a separate profile. Switching back restores the earlier one.
+xCORE remembers its choices in `saves/common/xCORE/` when the launcher supplies the saves path. This keeps measurement updates out of AFAP's mod fingerprint. Launchers without a saves path still use `mods/xCORE/profiles/`. Changed measurements are saved every 30 seconds and on normal shutdown. A different GPU, driver version or CPU budget starts a separate profile. Switching back restores the earlier one.
 
-During play, xCORE periodically checks its choices as the workload changes. A busy GPU leaves the call on the CPU. A missed deadline puts that size back on the CPU immediately. An unreadable profile or read-only directory still allows learning in memory. To reset learning, close the game and move the `routing-*.bin` files out of both profile folders. With `xcoreCombatCudaThreshold` at its default, set `xcoreAdaptiveCuda` to `false` and restart to use all the original 2.2.1 limits.
+During play, xCORE periodically checks its choices as the workload changes. A busy GPU leaves the call on the CPU. A missed deadline puts that size back on the CPU immediately. An unreadable profile or read-only directory still allows learning in memory. To reset learning, close the game and move the `routing-*.bin` files out of both profile folders. With `xcoreCombatGpuThreshold` at its default, set `xcoreAdaptiveGpu` to `false` and restart to use all the original 2.2.1 limits.
 
 ## Combat grids and range searches
 
 - Starsector builds grids to find nearby ships, missiles, asteroids and other objects. xCORE calculates the occupied cells in batches. The engine checks the current coordinates and size before using each result. It keeps control of insertion order, collision responses and damage.
 - xCORE also filters lists for six LazyLib 3.0.0 range searches and five searches each in compatible builds of Ship and Weapon Pack, Underworld and NSP. The original methods still perform their final checks. Other mods calling these utilities inherit the change automatically.
-- Small lists can briefly use CUDA during learning. When the CPU wins, lists below 512 entries return to their original iterators between checks. Larger lists keep CPU batching.
+- Small lists can briefly use the GPU during learning. When the CPU wins, lists below 512 entries return to their original iterators between checks. Larger lists keep CPU batching.
 - The adapters work in memory. The mods are optional. Unrecognized utility builds keep their original searches. Look for `XCORE combat grids` and `XCORE batched ranges` in the console to see which hooks loaded.
 
 ## Calculations in other mods
@@ -183,11 +192,11 @@ Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/co
 | Setting | Default | Other choices |
 | --- | --- | --- |
 | `xcoreThreads` | `-1` tunes combat AI automatically, starting at full capacity in crowded fights | `0` uses all available processors, `1` disables xCORE, `2` or higher selects a fixed thread count |
-| `xcoreThreadLimit` | `0` adds no cap | A positive number limits the combined game thread, CPU workers, active mod jobs and CUDA submissions |
+| `xcoreThreadLimit` | `0` adds no cap | A positive number limits the combined game thread, CPU workers, active mod jobs and GPU submissions |
 | `xcoreCampaignThreads` | `0` follows the combat limit or uses available processors with adaptive tuning | `1` disables campaign patches, `2` or higher selects a campaign limit |
-| `xcoreCuda` | `true` | `false` keeps all calculations on the CPU |
-| `xcoreAdaptiveCuda` | `true` learns from timed batches | `false` restores fixed limits, including 512 points for distances |
-| `xcoreCombatCudaThreshold` | `-1` follows adaptive routing | `0` restores 2,048 for grids and 4,096 for range searches. Positive values force a common minimum for those two operations only. |
+| `xcoreGpu` | `true` | `false` keeps all calculations on the CPU |
+| `xcoreAdaptiveGpu` | `true` learns from timed batches | `false` restores fixed limits, including 512 points for distances |
+| `xcoreCombatGpuThreshold` | `-1` follows adaptive routing | `0` restores 2,048 for grids and 4,096 for range searches. Positive values force a common minimum for those two operations only. |
 | `xcoreStagger` | `true` | `false` evaluates every target and threat as soon as it is due |
 | `xcoreStaggerFrames` | `4` | `3` to `6` combat updates to spread those evaluations over |
 | `xcoreShowStatus` | `true` | `false` hides the combat message |
@@ -198,7 +207,7 @@ Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/co
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
 
-Use [`XCoreJobs.trySubmitDistances`](docs/JOBS.md#submission-and-completion) to send coordinate batches through the same CPU and CUDA path as campaign searches.
+Use [`XCoreJobs.trySubmitDistances`](docs/JOBS.md#submission-and-completion) to send coordinate batches through the same CPU and GPU path as campaign searches.
 
 1. On the game thread, copy the data the calculation needs and call `XCoreJobs.trySubmit(modId, task, success, failure)`. It returns an `Optional<Job>`. Keep the handle if present. If empty, calculate locally or defer the work.
 2. A worker runs the task on the immutable copy. Keep access to Starsector objects, the UI and rendering on the game thread.
@@ -238,7 +247,7 @@ Drawing comes on top of that. Small battles barely change.
 Movement, collision responses, damage, missile behavior, drawing, AI added by mods (unless the mod offers [split AI](docs/DEVELOPMENT.md#split-ai-for-other-mods)), ships with modded systems, custom autofire plugins or weapon range listeners, and their wing or station groups.
 
 **Why are the visual presets missing?**
-Check the [tested versions](#tested-versions). The presets require the FR fork and the LunaLib menu. Without FR, the same xCORE build still handles CPU work and optional CUDA calculations.
+Check the [tested versions](#tested-versions). The presets require the FR fork and the LunaLib menu. Without FR, the same xCORE build still handles CPU work and optional GPU calculations.
 
 **Can I add or remove it during a campaign?**
 It stores nothing in saves.
@@ -250,9 +259,9 @@ Ships can make decisions concurrently. In crowded battles, fighters and carriers
 If one AI step fails, xCORE skips it. If that keeps happening, it switches itself off and the game carries on with its normal AI until you restart. Look for `xCORE` in `starsector-core/starsector.log`. On a game version it does not know, it is meant to stay off and say so.
 
 **Does it run on Linux and Mac?**
-Testing has been on Windows. On Linux the optional CUDA backend looks for the NVIDIA driver library `libcuda.so.1`. If the library is missing, xCORE falls back to CPU processing before launching a GPU kernel. OpenCL is not supported.
+Testing has been on Windows. On Linux the optional GPU calculations look for `libOpenCL.so.1`, then `libOpenCL.so`. Your distribution may offer the OpenCL driver for your card as a separate package. Without one, xCORE uses the CPU. GPU calculations are not set up for macOS.
 
-To skip the driver check entirely, turn off **GPU → Use CUDA** in the xCORE LunaLib menu and restart. Without LunaLib, set `"xcoreCuda": false` in `data/config/settings.json`. CPU threading remains available. If errors persist, include the exact error and nearby `XCORE CUDA` lines from the launcher output in a report.
+To skip the driver check entirely, turn off **GPU → Use the GPU** in the xCORE LunaLib menu and restart. Without LunaLib, set `"xcoreGpu": false` in `data/config/settings.json`. CPU threading remains available. If errors persist, include the exact error and nearby `XCORE GPU` lines from the launcher output in a report.
 
 ## More
 
