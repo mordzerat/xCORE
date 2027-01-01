@@ -1,4 +1,4 @@
-# xCORE 2.8.0-rc.1 mod coverage
+# xCORE 2.9.0-rc.1 mod coverage
 
 The adapter tests with the GPU enabled and with two CPU threads and the GPU disabled each verified 226 hooks in 150 classes across 18 projects, with zero classes skipped. Each entry counts a call or selection step that can use xCORE when the class version, input and available workers match. The counts exclude the six LazyLib and 15 mod range methods added in 2.1.0. They measure coverage only. They do not predict frame rate or GPU utilization.
 
@@ -21,7 +21,7 @@ Links to mordzerat projects point to the specific releases used. The AoTD projec
 | [Ashes of the Domain, Vaults of Knowledge](https://github.com/mordzerat/AoTD-VaultsOfKnowledge/releases/tag/v6.0.3) | 6.0.3 | 6 | 6 |
 | [Jaydee Piracy](https://fractalsoftworks.com/forum/index.php?topic=31076.0) | 6.1.0 | 4 | 6 |
 | [GraphicsLib](https://fractalsoftworks.com/forum/index.php?topic=10982.0) | 1.12.4 | 2 | 3 |
-| [Ashes of the Domain, Theory of Toolbox](https://github.com/mordzerat/AoTD-ToolboxTheory/releases/tag/v2.0.4) | 2.0.4 | 2 | 2 |
+| [Ashes of the Domain, Theory of Toolbox](https://github.com/mordzerat/AoTD-ToolboxTheory/releases/tag/v2.0.5) | 2.0.5 | 2 | 2 |
 | [Ashes of the Domain, Dreams of Past](https://github.com/mordzerat/AoTD-DreamsOfPast/releases/tag/v3.1.2) | 3.1.2 | 1 | 1 |
 | [Ashes of the Domain, Seats of Power](https://github.com/mordzerat/AoTD-SeatsOfPower/releases/tag/v3.3.3) | 3.3.3 | 1 | 1 |
 | [AshLib](https://github.com/mordzerat/Kaysaar-AshLib/releases/tag/v2.3.4) | 2.3.4 | 1 | 1 |

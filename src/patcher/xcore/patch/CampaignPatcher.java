@@ -14,13 +14,14 @@ public final class CampaignPatcher implements ClassFileTransformer {
         UTILS = "com/fs/starfarer/prototype/Utils", MISC = "com/fs/starfarer/api/util/Misc",
         FLEET = C + "fleet/CampaignFleet", BASE = C + "BaseLocation", ORBIT = C + "CircularOrbit",
         MEMORY = C + "rules/Memory", DATA = C + "econ/reach/CommodityMarketData",
+        MARKET = C + "econ/Market", STAT = "com/fs/starfarer/api/combat/MutableStatWithTempMods",
         STRATEGIC = C + "ai/StrategicModule", TACTICAL = C + "ai/TacticalModule",
         VECTOR = "Lorg/lwjgl/util/vector/Vector2f;", LIST = "Ljava/util/List;", MAP = "Ljava/util/LinkedHashMap;",
         TOKEN = "L" + API + "SectorEntityToken;", LOCATION = "L" + API + "LocationAPI;";
     static final String ENGINE = C + "CampaignEngine", INTEL = C + "comms/v2/IntelManager";
     static final String MAP_INPUT = "com/fs/starfarer/coreui/o" + "O".repeat(255) + "/super";
     static final Set<String> targets = Set.of(UTILS, MISC, FLEET, BASE, ORBIT, MEMORY, DATA, STRATEGIC, TACTICAL,
-            ENGINE, INTEL, MAP_INPUT);
+            ENGINE, INTEL, MAP_INPUT, MARKET, STAT);
     final Set<String> done = ConcurrentHashMap.newKeySet();
     final Map<String, Object> state;
     volatile String radians;
@@ -55,6 +56,8 @@ public final class CampaignPatcher implements ClassFileTransformer {
                 case TACTICAL -> route(method(node, "computeJumpPlanTo", null), 9, 6, 7);
                 case DATA -> economy(node);
                 case MISC -> spatial(node);
+                case MARKET -> stocks(method(node, "advance", "(F)V"));
+                case STAT -> modifiers(node);
                 case ENGINE -> cursor(method(node, "findClosest", "(FFF)L" + C + "CampaignEntity;"), 11, 5, 0, 1, 1, false);
                 case INTEL -> cursor(method(node, "findNearestCommRelayToReceive", "(" + TOKEN + ")" + TOKEN),
                         7, 2, 1, 4, 3, true);
@@ -263,6 +266,31 @@ public final class CampaignPatcher implements ClassFileTransformer {
         found.label = new LabelNode();
         m.instructions.insertBefore(result, found.label);
         m.instructions.insertBefore(result, new FrameNode(F_SAME, 0, null, 0, null));
+    }
+
+    /** Most commodities have nothing to update. The original loop body still handles the ones that do. */
+    static void stocks(MethodNode m) {
+        var days = calls(m, API + "CampaignClockAPI", "convertToDays", "(F)F", 1).get(0);
+        local(next(days), FSTORE, 2);
+        var list = calls(m, MARKET, "getCommodities", "()" + LIST, 1).get(0);
+        var loop = next(list);
+        check(loop instanceof MethodInsnNode i && i.name.equals("iterator") && i.owner.equals("java/util/List"), "commodity loop");
+        local(next(loop), ASTORE, 5);
+        calls(m, STAT, "advance", "(F)V", 5);
+        calls(m, C + "econ/CommodityOnMarket", "reapplyEventMod", "()V", 1);
+        m.instructions.insert(list, new VarInsnNode(FLOAD, 2));
+        m.instructions.insert(list, load(0));
+        m.instructions.set(loop, hook("Stock", "due", "(" + LIST + "L" + MARKET + ";F)Ljava/util/Iterator;"));
+    }
+
+    static void modifiers(ClassNode node) {
+        int writes = 0;
+        for (var m : node.methods) for (var i : m.instructions)
+            if (i instanceof MethodInsnNode call && call.owner.startsWith("java/util/") && call.name.equals("put")) writes++;
+        check(writes == 1, "temporary modifier writes");
+        var m = method(node, "getMod", "(Ljava/lang/String;F)L" + STAT + "$TemporaryStatMod;");
+        calls(m, "java/util/Map", "put", null, 1);
+        m.instructions.insert(hook("Stock", "changed", "()V"));
     }
 
     static void spatial(ClassNode node) {

@@ -1,10 +1,25 @@
 # xCORE
 
-**xCORE 2.8.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
+**xCORE 2.9.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Large distance calculations and AoTD trade matching can optionally use a graphics card through OpenCL. xCORE works without Prepatcher and needs no save conversion. [Combining the two is not recommended](#prepatcher-conflicts).
 
 [Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Divisions](#divisions-command-and-control) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+
+## Changes in 2.9.0-rc.1
+
+**Markets cost about half as much while you travel.** The game updates four values for every commodity in every market on each campaign step, and almost none of them have anything to update. xCORE now passes only the ones that do to the game's own code. On a campaign with 81 markets, the market update went from about 1.1 to 0.55 ms per step. The gain in FPS was too small to separate from normal variation between runs, and it is largest at high campaign speeds. It works with and without Ashes of the Domain.
+
+To see what slows down a late game, a copy of that campaign was filled to 715 markets and 1,744 fleets with about 20 fights going. About 260 fleets shared the player's star system and 430 were in hyperspace, more than a normal campaign would put there:
+
+| Campaign speed | In a star system | In hyperspace |
+| --- | --- | --- |
+| 1× | 24 FPS | 33 FPS |
+| 2× | 18 FPS | 17 FPS |
+| 4× | 10 FPS | 8 FPS |
+| 6× | 6 FPS | 6 FPS |
+
+Fleets took about 40% of the time at 6×, markets 13% and drawing under 5%. These are single runs on an i7-8700 and an RTX 3090 with 37 mods. Fleet AI is the next target.
 
 ## Changes in 2.8.0-rc.1
 
@@ -120,12 +135,12 @@ LunaLib starts with your values from `mods/xCORE/data/config/settings.json`. It 
 
 ## Tested versions
 
-**Required for xCORE 2.8.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
+**Required for xCORE 2.9.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
 
 | Project and build | What it adds | What was checked |
 | --- | --- | --- |
 | [Mikohime 1.1.0](https://github.com/GaiusCassiusL/Starsector_Mikohime-Unofficial-Java28-Configurator/releases/tag/v1.1.0) | Unofficial Java 28 configurator by GaiusCassiusL | Windows launcher configuration and startup |
-| [Fast Rendering 1.2.0-rc.5 · mordzerat fork](https://github.com/mordzerat/starsector-render) | Optional GPU and engine flame batching, atlas, FPS controls and visual presets | Automated tests, windowed startup and short title-screen battles. The [carrier benchmarks](https://github.com/mordzerat/starsector-render/blob/main/tools/benchmark/README.md) used 1.2.0-rc.3 |
+| [Fast Rendering 1.2.0-rc.6 · mordzerat fork](https://github.com/mordzerat/starsector-render) | Optional GPU and engine flame batching, atlas, FPS controls and visual presets | Automated tests, windowed startup and short title-screen battles. The [carrier benchmarks](https://github.com/mordzerat/starsector-render/blob/main/tools/benchmark/README.md) used 1.2.0-rc.3 |
 | [LunaLib 2.1.0](https://github.com/Lukas22041/LunaLib/releases/tag/2.1.0) + [LazyLib 3.0](https://github.com/LazyWizard/lazylib/releases/tag/3.0) | In-game settings. LazyLib reports 3.0.0 in the launcher | Settings tests and combat presets |
 | [AFAP 0.5.1](https://github.com/cyrrp/AFAP/releases/tag/v0.5.1) | Startup cache | See [FR startup notes](https://github.com/mordzerat/starsector-render#tested-versions) |
 | [VRAM Optimizer 1.0.51](https://github.com/DeCEll-1/VramOptimizer/releases/tag/v1.0.51) | Texture memory management | Loaded in the 37-mod title test |
@@ -159,7 +174,7 @@ Automated tests cover the AI order, failures and both Divisions builds, with and
 ## Campaign
 
 - xCORE calculates fleet sensor cutoffs, circular orbit directions and producer and consumer shares. Large batches use multiple CPU threads.
-- It skips unrelated fleet pairs, unreachable jump points and empty memory updates. It totals faction trade shares in one pass.
+- It skips unrelated fleet pairs, unreachable jump points, empty memory updates and commodities with nothing to update. It totals faction trade shares in one pass.
 - Map selection, comm-relay system distances and nearby system, market and fleet searches calculate distances in batches, which can use the GPU if you turn it on. The game still decides visibility, selection, range and ties.
 - Mod callbacks, battle initiation, economic changes and fast-forward ticks stay in game order. Workers receive numbers copied from the game.
 
@@ -210,7 +225,7 @@ Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/co
 
 ## Background jobs for other mods
 
-**xCORE 2.8.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
+**xCORE 2.9.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
 

@@ -2,7 +2,7 @@
   "id": "xcore",
   "name": "xCORE",
   "author": "mordzerat",
-  "version": "2.8.0-rc.1",
+  "version": "2.9.0-rc.1",
   "description": "Requires Java 28. Shares campaign, combat and mod calculations across CPU workers. Large distance batches and AoTD internal trade can optionally use a graphics card through OpenCL. No Prepatcher required.",
   "gameVersion": "0.98.5a-RC10",
   "utility": true,

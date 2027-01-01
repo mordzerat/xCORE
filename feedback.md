@@ -65,6 +65,18 @@ For a ship that was never removed, both possible outcomes of the `List.contains`
 
 Ships deployed together also make their first heavy AI decisions together. xCORE spreads target and threat evaluation over 3–6 updates, at most 0.17 seconds late, and the opening stall got shorter. Part of that gain came from spreading the benchmark's own deployment, so the share from AI alone is unknown.
 
+### 9. Markets update every commodity on every campaign step
+
+`Market.advance` calls `advance` on four stats and then `reapplyEventMod` for each commodity. In a campaign with 81 markets this loop was about half of the market update, and nearly all of those stats had no temporary modifier. Checking `tempMods` once per commodity, or keeping a list of commodities with active modifiers, avoids it. xCORE does the second. Market updates went from about 1.1 to 0.55 ms per step.
+
+### 10. The sector map filters with a list
+
+Drawing the map calls `retainAll` with an `ArrayList`, which scans the whole list for every element. It was about 30% of the map's main-thread work with 233 star systems. Passing a `HashSet` instead would avoid the scans.
+
+### 11. `Memory.getBoolean` compares text
+
+In a test with 1,744 fleets, `CampaignFleet.canBeEngaged` spent most of its time in `String.trim` through `Memory.getBoolean`, about 4.5% of campaign time. It fetches the value as a string, lower-cases and trims it, and compares it with "true". Testing for a `Boolean` value first avoids most of that.
+
 ## What didn't matter
 
 - The bundled third-party libraries took about 0.2% of main-thread battle time.

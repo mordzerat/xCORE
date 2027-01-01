@@ -11,6 +11,7 @@ import com.fs.starfarer.campaign.CircularOrbit;
 import com.fs.starfarer.campaign.Faction;
 import com.fs.starfarer.campaign.JumpPoint;
 import com.fs.starfarer.campaign.StarSystem;
+import com.fs.starfarer.campaign.econ.CommodityOnMarket;
 import com.fs.starfarer.campaign.econ.Market;
 import com.fs.starfarer.campaign.econ.reach.*;
 import com.fs.starfarer.campaign.fleet.Battle;
@@ -74,9 +75,14 @@ public class CampaignTest {
             case "getMarketsInGroup", "getMarketsCopy" -> new ArrayList<>(markets);
             default -> throw new AssertionError(m);
         });
+        CampaignClockAPI clock = stub(CampaignClockAPI.class, (p, m, a) -> switch (m.getName()) {
+            case "convertToDays" -> a[0];
+            default -> throw new AssertionError(m);
+        });
         Global.setSector(stub(SectorAPI.class, (p, m, a) -> switch (m.getName()) {
             case "getEconomy" -> economy;
             case "getStarSystems" -> new ArrayList<>(systems);
+            case "getClock" -> clock;
             default -> throw new AssertionError(m);
         }));
         var neutral = new com.fs.starfarer.loading.O0oO();
@@ -148,6 +154,82 @@ public class CampaignTest {
         for (var e : data.getMarketSharePercentPerFaction().entrySet()) {
             out.add(Arrays.asList(factions).indexOf(e.getKey()));
             out.add(e.getValue());
+        }
+        return out;
+    }
+
+    /** Counts calls and days, like a mod's own commodity stat. */
+    static class Timed extends com.fs.starfarer.api.combat.MutableStatWithTempMods {
+        int calls;
+        double days;
+        Timed() { super(3); }
+        @Override public void advance(float days) { super.advance(days); calls++; this.days += days; }
+    }
+
+    static class Batched extends Timed {}
+
+    /** The state of every commodity after every step must not depend on the skipped updates. */
+    static List<Object> stocks(int[] calls) throws Exception {
+        Random r = new Random(91);
+        List<Market> list = new ArrayList<>();
+        List<Batched> batched = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            Market m = empty(Market.class);
+            set(m, "id", "stock" + i % 6);
+            for (String field : List.of("conditions", "submarkets", "industries", "commodities")) set(m, field, new ArrayList<>());
+            set(m, "power", new com.fs.starfarer.api.combat.MutableStatWithTempMods(0));
+            set(m, "prevStability", m.getStabilityValue());
+            set(m, "constructionQueue", new com.fs.starfarer.api.impl.campaign.econ.impl.ConstructionQueue());
+            for (int j = 0; j < 30; j++) {
+                CommodityOnMarket c = empty(CommodityOnMarket.class);
+                var stat = j == 7 ? new Timed() : j == 8 ? new Batched() : new com.fs.starfarer.api.combat.MutableStatWithTempMods(j % 5);
+                if (stat instanceof Batched b) batched.add(b);
+                set(c, "market", m);
+                set(c, "commodityId", "c" + j);
+                set(c, "available", stat);
+                for (String field : List.of("tradeMod", "tradeModPlus", "tradeModMinus"))
+                    set(c, field, new com.fs.starfarer.api.combat.MutableStatWithTempMods(0));
+                var spec = empty(com.fs.starfarer.loading.F.class);
+                spec.setEconUnit(100f);
+                set(c, "commodity", spec);
+                m.getCommodities().add(c);
+            }
+            list.add(m);
+        }
+        List<Object> out = new ArrayList<>();
+        double days = 0;
+        for (int step = 0; step < 3000; step++) {
+            if (r.nextInt(25) == 0) {
+                var c = list.get(r.nextInt(list.size())).getCommodities().get(r.nextInt(30));
+                float length = r.nextFloat() * 1.5f;
+                String id = "s" + r.nextInt(2);
+                switch (r.nextInt(6)) {
+                    case 0 -> c.addTradeMod(id, r.nextInt(-500, 500), length);
+                    case 1 -> c.addTradeModPlus(id, r.nextInt(500), length);
+                    case 2 -> c.addTradeModMinus(id, -r.nextInt(500), length);
+                    case 3 -> c.getTradeMod().addTemporaryModFlat(length, id, 150);
+                    case 4 -> c.getAvailableStat().addTemporaryModFlat(length, id, "event", 2);
+                    default -> c.getAvailableStat().modifyFlat("industry", r.nextInt(4));
+                }
+            }
+            if (step == 1500) list.get(0).getCommodities().remove(3);
+            float amount = 0.0017f * (1 + r.nextInt(3));
+            days += amount;
+            for (Market m : list) m.advance(amount);
+            if (step % 3 != 0) continue;
+            int hash = 1;
+            for (Market m : list) for (var c : m.getCommodities()) {
+                hash = 31 * hash + Float.hashCode(c.getAvailableStat().getModifiedValue());
+                hash = 31 * hash + c.getAvailableStat().getFlatMods().keySet().hashCode();
+                hash = 31 * hash + Float.hashCode(c.getCombinedTradeModQuantity());
+                if (c.getAvailableStat() instanceof Timed t && !(t instanceof Batched)) hash = 31 * hash + t.calls;
+            }
+            out.add(hash);
+        }
+        calls[0] = 0;
+        for (Batched b : batched) {
+            assert days - b.days >= -0.01 && days - b.days < 0.07 : "lost time " + (days - b.days);
+            calls[0] += b.calls;
         }
         return out;
     }
@@ -331,6 +413,8 @@ public class CampaignTest {
 
     public static void main(String[] args) throws Exception {
         init();
+        int[] before = new int[1], after = new int[1];
+        var stocks = stocks(before);
         var original = List.of(shares(8), shares(64), shares(311), positions());
         BattleTest battle = new BattleTest();
         boolean gpu = Boolean.getBoolean("xcore.testGpu");
@@ -350,6 +434,10 @@ public class CampaignTest {
                 assert System.getProperty("xcore.gpu.status", "").startsWith("on") : System.getProperty("xcore.gpu.status");
             }
             assert original.equals(List.of(shares(8), shares(64), shares(311), positions()));
+            StockWork.batched = Batched.class.getName();
+            var updated = stocks(after);
+            for (int i = 0; i < stocks.size(); i++) assert stocks.get(i).equals(updated.get(i)) : "commodity update " + i;
+            assert after[0] < before[0] / 2 : "commodities were not skipped: " + after[0] + " of " + before[0];
             sensors();
             orbits();
             decisions();
