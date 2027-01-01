@@ -5,7 +5,7 @@ import java.util.function.BooleanSupplier;
 
 /** The agent and the job queue must use the same CPU budget, even if jobs start after a settings edit. */
 record XCoreSettings(int threads, int limit, int campaign, boolean gpu, boolean adaptiveGpu,
-                     int jobThreads, boolean combatJobs, boolean stagger, int staggerFrames, BooleanSupplier showStatus) {
+                     int jobThreads, boolean combatJobs, boolean stagger, int staggerFrames, boolean marketTurns, BooleanSupplier showStatus) {
     static final int MIN_STAGGER = 3, MAX_STAGGER = 6;
     private static XCoreSettings active;
     private static boolean lunaMenu;
@@ -22,8 +22,10 @@ record XCoreSettings(int threads, int limit, int campaign, boolean gpu, boolean 
                 settings.getInt("xcoreCampaignThreads"), settings.getBoolean("xcoreGpu"),
                 settings.getBoolean("xcoreAdaptiveGpu"),
                 settings.getInt("xcoreJobThreads"), settings.getBoolean("xcoreCombatJobs"),
-                settings.getBoolean("xcoreStagger"), settings.getInt("xcoreStaggerFrames"), () -> status);
+                settings.getBoolean("xcoreStagger"), settings.getInt("xcoreStaggerFrames"),
+                settings.getBoolean("xcoreMarketTurns"), () -> status);
         publishStagger(defaults.stagger(), defaults.staggerFrames());
+        publishMarkets(defaults.marketTurns());
         try {
             if (settings.getModManager().isModEnabled("lunalib")) {
                 var configured = LunaConfig.load(defaults);
@@ -51,6 +53,9 @@ record XCoreSettings(int threads, int limit, int campaign, boolean gpu, boolean 
     static void publishStagger(boolean on, int frames) {
         System.setProperty("xcore.stagger", Integer.toString(on ? Math.clamp(frames, MIN_STAGGER, MAX_STAGGER) : 0));
     }
+
+    /** The agent reads this on every campaign step. */
+    static void publishMarkets(boolean on) { System.setProperty("xcore.marketTurns", on ? "6" : "0"); }
 
     String agentOptions(String version) {
         return "threads=" + threads + ",campaign=" + ("0.98.5a-RC10".equals(version) ? campaign : 1)

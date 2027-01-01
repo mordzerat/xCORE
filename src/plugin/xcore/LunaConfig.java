@@ -35,6 +35,9 @@ final class LunaConfig {
                 "Higher is smoother and makes ships notice new targets slightly later, at most 0.17 s at 6. Applies when you save.",
                 Math.clamp(defaults.staggerFrames(), XCoreSettings.MIN_STAGGER, XCoreSettings.MAX_STAGGER),
                 XCoreSettings.MIN_STAGGER, XCoreSettings.MAX_STAGGER, "CPU");
+        addBoolean(MOD, "xcoreMarketTurns", "Update distant markets in turns",
+                "Colonies outside your location update every sixth campaign step, with all the time that passed. Your own colonies and nearby markets update on every step. Applies when you save.",
+                defaults.marketTurns(), "CPU");
         int campaign = defaults.campaign();
         addRadio(MOD, "xcoreCampaignMode", "Campaign calculations",
                 "[Inherit] follows the combat limit. With adaptive combat AI the full CPU budget is available. [Off] disables campaign patches.",
@@ -62,6 +65,7 @@ final class LunaConfig {
         refresh(MOD);
         publishVisuals();
         publishStagger(defaults.stagger(), defaults.staggerFrames());
+        XCoreSettings.publishMarkets(flag("xcoreMarketTurns", defaults.marketTurns()));
 
         return configured(defaults, threads, campaign, jobs, status);
     }
@@ -119,9 +123,9 @@ final class LunaConfig {
                 },
                 flag("xcoreCombatJobs", defaults.combatJobs()),
                 flag("xcoreStagger", defaults.stagger()), number("xcoreStaggerFrames", XCoreSettings.MIN_STAGGER, defaults.staggerFrames()),
-                () -> flag("xcoreShowStatus", status));
+                flag("xcoreMarketTurns", defaults.marketTurns()), () -> flag("xcoreShowStatus", status));
         if (!LunaSettings.hasSettingsListenerOfClass(StatusListener.class)) {
-            LunaSettings.addSettingsListener(new StatusListener(status, defaults.stagger(), defaults.staggerFrames()));
+            LunaSettings.addSettingsListener(new StatusListener(status, defaults.stagger(), defaults.staggerFrames(), defaults.marketTurns()));
         }
         return settings;
     }
@@ -165,12 +169,13 @@ final class LunaConfig {
                 ? low + "," + Math.max(low + 1, number("xcoreAutoHigh", 6, 16)) : "off");
     }
 
-    private record StatusListener(boolean fallback, boolean stagger, int frames) implements LunaSettingsListener {
+    private record StatusListener(boolean fallback, boolean stagger, int frames, boolean markets) implements LunaSettingsListener {
         @Override public void settingsChanged(String modID) {
             if (MOD.equals(modID)) {
                 XCoreStatus.setEnabled(flag("xcoreShowStatus", fallback));
                 publishVisuals();
                 publishStagger(stagger, frames);
+                XCoreSettings.publishMarkets(flag("xcoreMarketTurns", markets));
             }
         }
     }

@@ -20,6 +20,10 @@
   # 3 to 6 updates. An evaluation runs at most this many updates minus one later than usual.
   "xcoreStaggerFrames": 4,
 
+  # Update colonies outside your location every sixth campaign step, with all the time that passed.
+  # Your own colonies and those near you update on every step. LunaLib applies changes without a restart.
+  "xcoreMarketTurns": true,
+
   # Use the graphics card, through OpenCL, for distance and AoTD internal trade batches.
   # Off by default: the CPU was faster at every batch size tested on an RTX 3090.
   "xcoreGpu": false,

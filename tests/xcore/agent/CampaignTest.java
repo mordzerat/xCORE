@@ -234,6 +234,79 @@ public class CampaignTest {
         return out;
     }
 
+    /** Runs the engine's own economy update. Distant markets skip steps but must not lose any time. */
+    static void turns() throws Exception {
+        int n = 40;
+        StarSystem here = empty(StarSystem.class), away = empty(StarSystem.class);
+        set(here, "baseName", "Here");
+        set(away, "baseName", "Away");
+        var engine = empty(com.fs.starfarer.campaign.CampaignEngine.class);
+        Field instance = engine.getClass().getDeclaredField("instance");
+        instance.setAccessible(true);
+        Object previous = instance.get(null);
+        instance.set(null, engine);
+        set(engine, "currentLocation", here);
+        List<Market> all = new ArrayList<>();
+        int[] calls = new int[n];
+        double[] time = new double[n], longest = new double[n];
+        for (int i = 0; i < n; i++) {
+            int id = i;
+            Market m = empty(Market.class);
+            JumpPoint entity = empty(JumpPoint.class);
+            set(entity, "containingLocation", i < 4 ? here : away);
+            set(m, "id", "turn" + i);
+            set(m, "primaryEntity", entity);
+            set(m, "playerOwned", i >= 4 && i < 8);
+            for (String field : List.of("conditions", "submarkets", "commodities")) set(m, field, new ArrayList<>());
+            set(m, "power", new com.fs.starfarer.api.combat.MutableStatWithTempMods(0));
+            set(m, "constructionQueue", new com.fs.starfarer.api.impl.campaign.econ.impl.ConstructionQueue());
+            set(m, "industries", new ArrayList<>(List.of(stub(Industry.class, (p, method, a) -> {
+                if (!method.getName().equals("advance")) throw new AssertionError(method);
+                calls[id]++;
+                time[id] += (Float)a[0];
+                longest[id] = Math.max(longest[id], (Float)a[0]);
+                return null;
+            }))));
+            set(m, "prevStability", m.getStabilityValue());
+            all.add(m);
+        }
+        var reach = empty(ReachEconomy.class);
+        List<MarketAPI> list = new ArrayList<>(all);
+        set(reach, "markets", list);
+        var economy = empty(com.fs.starfarer.campaign.econ.Economy.class);
+        set(economy, "econ", reach);
+        try {
+            double total = 0;
+            for (int phase = 0; phase < 4; phase++) {
+                System.setProperty(MarketTurns.PROPERTY, phase == 3 ? "0" : "6");
+                Arrays.fill(calls, 0);
+                // The player travels, and the market list changes while some markets wait for their turn.
+                if (phase == 1) { set(engine, "currentLocation", away); list.add(0, list.remove(20)); }
+                if (phase == 2) set(engine, "currentLocation", here);
+                for (int step = 0; step < 604; step++) {
+                    economy.advance(0.0166f);
+                    total += 0.0166f;
+                    if (step == 0) Arrays.fill(longest, 0);
+                }
+                for (int i = 0; i < n; i++) {
+                    boolean every = phase == 3 || i >= 4 && i < 8 || (i < 4) == (phase != 1);
+                    assert every ? calls[i] == 604 : calls[i] >= 100 && calls[i] <= 102 : "market " + i + " calls " + calls[i] + " phase " + phase;
+                    assert longest[i] < (every ? 0.0167 : 0.0997) : "market step " + longest[i];
+                    double late = total - time[i];
+                    assert every ? Math.abs(late) < 0.01 : late > -0.01 && late < 0.084 : "market " + i + " lost " + late + " phase " + phase;
+                }
+            }
+            // Slow frames: no market waits longer than the limit.
+            System.setProperty(MarketTurns.PROPERTY, "6");
+            Arrays.fill(longest, 0);
+            for (int step = 0; step < 60; step++) economy.advance(0.3f);
+            for (double l : longest) assert l <= 0.61 : "market waited " + l;
+        } finally {
+            System.clearProperty(MarketTurns.PROPERTY);
+            instance.set(null, previous);
+        }
+    }
+
     static List<Integer> positions() throws Exception {
         systems.clear();
         Random random = new Random(5);
@@ -288,7 +361,9 @@ public class CampaignTest {
         assert !FleetWork.unrelated(a, b);
         set(a, "interactionTarget", null);
         set(b, "battle", empty(Battle.class));
-        assert !FleetWork.unrelated(a, b);
+        assert FleetWork.unrelated(a, b);
+        set(a, "stationMode", true);
+        assert !FleetWork.unrelated(a, b) && !FleetWork.unrelated(b, a);
         JumpPoint point = empty(JumpPoint.class), exit = empty(JumpPoint.class);
         BaseLocation target = empty(BaseLocation.class), hyper = empty(BaseLocation.class);
         set(exit, "containingLocation", hyper);
@@ -300,6 +375,150 @@ public class CampaignTest {
         Memory memory = new Memory();
         set(memory, "restored", true);
         memory.advance(1f);
+    }
+
+    /** Visit the same pairs as the original loop, including pairs that appear while it runs. */
+    static void pairs() {
+        try {
+            for (int seed = 0; seed < 40; seed++) {
+                var random = new Random(seed);
+                var fleets = new ArrayList<CampaignFleet>();
+                for (int i = 0; i < 60; i++) {
+                    var fleet = empty(CampaignFleet.class);
+                    if (random.nextInt(4) == 0) set(fleet, "battle", empty(Battle.class));
+                    if (random.nextInt(6) == 0) set(fleet, "stationMode", true);
+                    fleets.add(fleet);
+                }
+                for (var fleet : fleets) if (random.nextInt(5) == 0) set(fleet, "interactionTarget", fleets.get(random.nextInt(60)));
+                int visited = 0;
+                for (int i = 0; i < 60; i++) {
+                    var a = fleets.get(i);
+                    int next = FleetWork.next(fleets, a, i + 1);
+                    for (int j = i + 1; j < 60; j++) {
+                        var b = fleets.get(j);
+                        // The conditions that lead the original loop past its checks to a join or an encounter.
+                        boolean first = a.getBattle() != null, second = b.getBattle() != null;
+                        boolean acts = a.getInteractionTarget() == b || b.getInteractionTarget() == a
+                            || first ^ second && (first ? b : a).isStationMode();
+                        if (j < next) { assert !acts : "missed fleet pair"; continue; }
+                        assert acts : "needless fleet pair";
+                        visited++;
+                        // An encounter starts a battle and ends the interaction, which can change later pairs.
+                        if (random.nextBoolean()) {
+                            set(a, "battle", empty(Battle.class));
+                            set(a, "interactionTarget", null);
+                        }
+                        next = FleetWork.next(fleets, a, j + 1);
+                    }
+                    assert next == 60;
+                }
+                assert visited > 0;
+            }
+        } catch (Exception e) { throw new AssertionError(e); }
+    }
+
+    static int lookups;
+
+    static class Patrol extends CampaignFleet {
+        int points; float radius; boolean hidden; Faction side;
+        private Patrol() {}
+        public int getFleetPoints() { return points; }
+        public Faction getFaction() { return side; }
+        public float getRadius() { return radius; }
+        public boolean isPlayerFleet() { return points == 5; }
+        public boolean isFriendlyTo(SectorEntityToken other) { return points % 3 == 0; }
+        public boolean isHostileTo(SectorEntityToken other) { return points % 3 == 1; }
+        public SectorEntityToken.VisibilityLevel getVisibilityLevelTo(SectorEntityToken other) {
+            lookups++;
+            return hidden ? SectorEntityToken.VisibilityLevel.NONE : SectorEntityToken.VisibilityLevel.SENSOR_CONTACT;
+        }
+    }
+
+    static class Tactics extends com.fs.starfarer.campaign.ai.TacticalModule {
+        private Tactics() { super(null, null); }
+        public boolean isHostileTo(CampaignFleetAPI other, boolean any) { return ((Patrol)other).points % 7 == 2; }
+    }
+
+    /** Sweep the strength ratio, so that one fleet counted differently changes an answer. */
+    static List<Boolean> support(int[] visibility) throws Exception {
+        var ask = com.fs.starfarer.campaign.ai.TacticalModule.class.getDeclaredMethod("hasEnoughStuffAround",
+            SectorEntityToken.class, float.class, boolean.class, boolean.class, boolean.class, BattleAPI.class);
+        ask.setAccessible(true);
+        var spec = new com.fs.starfarer.loading.O0oO();
+        spec.setId("neutral");
+        var factions = new Faction[]{empty(Faction.class), empty(Faction.class)};
+        for (var faction : factions) set(faction, "spec", spec);
+        var out = new ArrayList<Boolean>();
+        lookups = 0;
+        for (int seed = 0; seed < 60; seed++) {
+            var random = new Random(seed);
+            var place = empty(StarSystem.class);
+            var objects = new com.fs.util.container.repo.ObjectRepository();
+            set(place, "objects", objects);
+            var fleets = new ArrayList<Patrol>();
+            for (int i = 0; i < 80; i++) {
+                var fleet = empty(Patrol.class);
+                // Some of these are exactly at the limits, where the order of rounding matters.
+                boolean edge = i % 8 == 1;
+                fleet.points = random.nextInt(40);
+                fleet.radius = edge ? 0 : random.nextFloat(20, 120);
+                fleet.hidden = random.nextInt(5) == 0;
+                set(fleet, "loc", edge ? new Vector2f(2000 + i % 3, 0) : new Vector2f(random.nextFloat(-6000, 6000), random.nextFloat(-6000, 6000)));
+                set(fleet, "containingLocation", place);
+                fleet.side = factions[random.nextInt(2)];
+                set(fleet, "ai", empty(com.fs.starfarer.campaign.ai.ModularFleetAI.class));
+                var memory = new Memory();
+                set(memory, "restored", true);
+                if (random.nextInt(8) == 0) memory.set("$isTradeFleet", true);
+                set(fleet, "memory", memory);
+                if (random.nextInt(8) == 0) set(fleet, "battle", empty(Battle.class));
+                if (random.nextInt(12) == 0) set(fleet, "stationMode", true);
+                fleets.add(fleet);
+                objects.add(fleet);
+            }
+            var center = fleets.get(0);
+            center.radius = 0;
+            set(center, "loc", new Vector2f(0, 0));
+            var tactics = empty(Tactics.class);
+            set(tactics, "fleet", fleets.get(seed % 3 == 0 ? 0 : 2 + seed % 70));
+            for (int i = 1; i <= 120; i++)
+                out.add((Boolean)ask.invoke(tactics, seed % 4 == 0 ? null : center, i / 24f, seed % 2 == 0, seed % 5 == 0, false, null));
+        }
+        visibility[0] = lookups;
+        return out;
+    }
+
+    public static class IdleMod extends com.fs.starfarer.api.combat.BaseHullMod {}
+    public static class BusyMod extends com.fs.starfarer.api.combat.BaseHullMod {
+        public void advanceInCampaign(com.fs.starfarer.api.fleet.FleetMemberAPI member, float amount) {}
+    }
+    public static class BusyChild extends BusyMod {}
+
+    static void hullMods() throws Exception {
+        var type = com.fs.starfarer.loading.specs.P.class;
+        var ids = new LinkedHashSet<String>();
+        var expected = new ArrayList<Object>();
+        for (int i = 0; i < 30; i++) {
+            var mod = empty(type);
+            Object effect = i % 10 == 9 ? null : i % 3 == 0 ? new BusyMod() : i % 3 == 1 ? new IdleMod() : new BusyChild();
+            for (Field f : type.getDeclaredFields()) if (f.getType() == com.fs.starfarer.api.combat.HullModEffect.class) {
+                f.setAccessible(true);
+                f.set(mod, effect);
+            }
+            com.fs.starfarer.loading.SpecStore.o00000(type, "xcore" + i, mod);
+            ids.add("xcore" + i);
+            if (effect instanceof BusyMod) expected.add(mod);
+        }
+        var variant = empty(com.fs.starfarer.loading.specs.HullVariantSpec.class);
+        set(variant, "hullMods", ids);
+        for (int i = 0; i < 3; i++) assert HullWork.mods(variant).equals(expected) : "hull mod updates";
+        set(variant, "hullMods", new LinkedHashSet<>(List.of("xcore1", "xcore4", "xcore9")));
+        assert HullWork.mods(variant).isEmpty() && variant.getAllMods().size() == 3;
+        set(variant, "hullMods", new LinkedHashSet<>(List.of("xcoreMissing")));
+        try {
+            HullWork.mods(variant);
+            throw new AssertionError("missing hull mod was accepted");
+        } catch (RuntimeException e) { }
     }
 
     static void modBatch() throws Exception {
@@ -415,6 +634,8 @@ public class CampaignTest {
         init();
         int[] before = new int[1], after = new int[1];
         var stocks = stocks(before);
+        int[] looked = new int[1], less = new int[1];
+        var support = support(looked);
         var original = List.of(shares(8), shares(64), shares(311), positions());
         BattleTest battle = new BattleTest();
         boolean gpu = Boolean.getBoolean("xcore.testGpu");
@@ -438,6 +659,11 @@ public class CampaignTest {
             var updated = stocks(after);
             for (int i = 0; i < stocks.size(); i++) assert stocks.get(i).equals(updated.get(i)) : "commodity update " + i;
             assert after[0] < before[0] / 2 : "commodities were not skipped: " + after[0] + " of " + before[0];
+            assert support.contains(true) && support.contains(false) && support.equals(support(less)) : "nearby support";
+            assert less[0] < looked[0] * 2 / 3 : "distant fleets were not skipped: " + less[0] + " of " + looked[0];
+            turns();
+            pairs();
+            hullMods();
             sensors();
             orbits();
             decisions();

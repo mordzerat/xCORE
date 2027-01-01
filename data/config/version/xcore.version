@@ -4,7 +4,7 @@
   "directDownloadURL": "https://github.com/mordzerat/xCORE/releases/latest",
   "modVersion": {
     "major": 2,
-    "minor": 9,
+    "minor": 10,
     "patch": "0-rc.1"
   }
 }

@@ -73,9 +73,25 @@ Ships deployed together also make their first heavy AI decisions together. xCORE
 
 Drawing the map calls `retainAll` with an `ArrayList`, which scans the whole list for every element. It was about 30% of the map's main-thread work with 233 star systems. Passing a `HashSet` instead would avoid the scans.
 
-### 11. `Memory.getBoolean` compares text
+### 11. Every fleet is compared with every other fleet on every step
 
-In a test with 1,744 fleets, `CampaignFleet.canBeEngaged` spent most of its time in `String.trim` through `Memory.getBoolean`, about 4.5% of campaign time. It fetches the value as a string, lower-cases and trims it, and compares it with "true". Testing for a `Boolean` value first avoids most of that.
+The "Checking combat initiation" loop in `BaseLocation.advance` calls `canBeEngaged` on both fleets of every pair, and each call looks up `$canOnlyBeEngagedWhenVisibleToPlayer` in the fleet's memory. When exactly one of the two is in a battle, it also calls `Battle.getClosestInvolvedFleetTo`, which builds a new list, and then uses the answer only if the other fleet is a station.
+
+A pair can only lead to something when one fleet targets the other, or when a station is next to a battle it can join. In a test with 1,744 fleets, 260 to 435 of them in one location, this loop was about 12% of main-thread campaign time. Testing `getInteractionTarget()` and `isStationMode()` first skips nearly all of it.
+
+An earlier version of this note blamed `String.trim` in `Memory.getBoolean`. That was a misreading of the profile.
+
+### 12. The tactical AI checks distance last
+
+`TacticalModule.hasEnoughStuffAround` reads fleet points, memory and visibility for every fleet in the location, and only then drops those that are too far away. `wantsToJoin` calls it twice, on every step, for a fleet whose target is fighting. It was about 6% in the same test. Checking the distance first avoids most of it.
+
+### 13. Empty hull mod updates
+
+`CampaignFleet.advance` looks up every hull mod of every ship on each step to call `advanceInCampaign`, and most hull mods inherit the empty one from `BaseHullMod`. `HullVariantSpec.getAllMods` alone was about 3%.
+
+### 14. Distant markets update on every step
+
+`CampaignEngine.advance` updates star systems away from the player once every 60 steps, with 60 times the time. `Economy.advance` still updates every market in the sector on every step. With 715 markets that was about 17% of main-thread campaign time. Giving distant markets a turn every sixth step, with the time that passed, brought it to about 7%.
 
 ## What didn't matter
 

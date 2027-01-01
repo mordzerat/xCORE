@@ -1,7 +1,9 @@
 package xcore.agent;
 
 import com.fs.starfarer.api.campaign.*;
+import com.fs.starfarer.api.util.Misc;
 import com.fs.starfarer.campaign.JumpPoint;
+import com.fs.starfarer.campaign.fleet.Battle;
 import com.fs.starfarer.campaign.fleet.CampaignFleet;
 import com.fs.starfarer.prototype.Utils;
 import java.util.List;
@@ -9,12 +11,31 @@ import java.util.List;
 public final class FleetWork {
     private FleetWork() {}
 
-    // A pair with exactly one ongoing battle can join it even without an interaction target.
+    // Every fleet is paired with every later fleet on each step. Find the next pair the engine can act on.
     // Always read current state: the previous pair may have just started a battle.
-    public static boolean unrelated(CampaignFleet a, CampaignFleet b) {
-        return a.getClass() == CampaignFleet.class && b.getClass() == CampaignFleet.class
-            && (a.getBattle() == null) == (b.getBattle() == null)
-            && a.getInteractionTarget() != b && b.getInteractionTarget() != a;
+    public static int next(List<?> fleets, CampaignFleet a, int i) {
+        int size = fleets.size();
+        while (i < size && unrelated(a, (CampaignFleet)fleets.get(i))) i++;
+        return i;
+    }
+
+    // Without an interaction target, a pair only matters when one is a station that can join the other's battle.
+    static boolean unrelated(CampaignFleet a, CampaignFleet b) {
+        if (a.getClass() != CampaignFleet.class || b.getClass() != CampaignFleet.class
+            || a.getInteractionTarget() == b || b.getInteractionTarget() == a) return false;
+        var first = a.getBattle();
+        var second = b.getBattle();
+        if ((first == null) == (second == null)) return true;
+        return (first == null ? second : first).getClass() == Battle.class && !(first == null ? a : b).isStationMode();
+    }
+
+    // The tactical AI adds up fleets near a fight. It measures the distance last, after fleet points,
+    // memory and visibility. Use the same limits and the same order of rounding first.
+    public static boolean far(SectorEntityToken center, CampaignFleet fleet, float range, float own) {
+        float distance = Misc.getDistance(center.getLocation(), fleet.getLocation());
+        distance -= center.getRadius();
+        distance -= fleet.getRadius();
+        return distance > range && distance > own + 500f;
     }
 
     // Reject dead ends before the strategic AI scans markets or the tactical AI checks memory.

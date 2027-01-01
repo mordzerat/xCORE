@@ -1,4 +1,4 @@
-# xCORE 2.9.0-rc.1 mod coverage
+# xCORE 2.10.0-rc.1 mod coverage
 
 The adapter tests with the GPU enabled and with two CPU threads and the GPU disabled each verified 226 hooks in 150 classes across 18 projects, with zero classes skipped. Each entry counts a call or selection step that can use xCORE when the class version, input and available workers match. The counts exclude the six LazyLib and 15 mod range methods added in 2.1.0. They measure coverage only. They do not predict frame rate or GPU utilization.
 

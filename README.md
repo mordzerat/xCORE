@@ -1,10 +1,29 @@
 # xCORE
 
-**xCORE 2.9.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
+**xCORE 2.10.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Large distance calculations and AoTD trade matching can optionally use a graphics card through OpenCL. xCORE works without Prepatcher and needs no save conversion. [Combining the two is not recommended](#prepatcher-conflicts).
 
 [Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Divisions](#divisions-command-and-control) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+
+## Changes in 2.10.0-rc.1
+
+**Traveling is faster in a large campaign.**
+
+- **Fleets:** the game compares every fleet with every other fleet on each campaign step. xCORE goes straight to the pairs that can affect each other. Fleet AI also checks distance before it looks at a far-away fleet's strength and visibility, and empty hull mod updates are skipped.
+- **Markets:** colonies outside your location now update every sixth campaign step, with all the time that passed. Your own colonies and those in your location still update on every step. Turn this off under **CPU → Update distant markets in turns** in the [settings menu](#settings).
+- xCORE supports the in-game Version Checker in LunaLib.
+
+The late-game test from 2.9.0-rc.1, with 715 markets and 1,744 fleets:
+
+| Campaign speed | In a star system, 2.9.0 → 2.10.0 | In hyperspace, 2.9.0 → 2.10.0 |
+| --- | --- | --- |
+| 1× | 24 → 31 FPS | 33 → 45 FPS |
+| 2× | 18 → 23 FPS | 17 → 23 FPS |
+| 4× | 10 → 13 FPS | 8 → 13 FPS |
+| 6× | 6 → 11 FPS | 6 → 9 FPS |
+
+At 6×, one campaign step in a star system went from 26.6 to 15.9 ms. These are single runs, and the world plays out differently each time, so part of the difference is chance. Expect a smaller gain in a normal campaign.
 
 ## Changes in 2.9.0-rc.1
 
@@ -119,7 +138,7 @@ With [LunaLib 2.1.0](https://github.com/Lukas22041/LunaLib/releases/tag/2.1.0) a
 
 | Tab | Controls | Applies |
 | --- | --- | --- |
-| CPU | Combat AI mode, total thread limit, campaign threads and staggering of heavy AI work | After restart. Staggering applies on save |
+| CPU | Combat AI mode, total thread limit, campaign threads, staggering of heavy AI work and turns for distant markets | After restart. Staggering and market turns apply on save |
 | GPU | OpenCL calculations and adaptive routing | After restart |
 | Background jobs | Worker limit and jobs during combat | After restart |
 | Interface | Combat status messages and, with compatible FR, FPS / Idle in combat, FPS / Idle in campaign and hardware readings | On save |
@@ -135,7 +154,7 @@ LunaLib starts with your values from `mods/xCORE/data/config/settings.json`. It 
 
 ## Tested versions
 
-**Required for xCORE 2.9.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
+**Required for xCORE 2.10.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
 
 | Project and build | What it adds | What was checked |
 | --- | --- | --- |
@@ -221,11 +240,12 @@ Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/co
 | `xcoreAdaptiveGpu` | `true` learns from timed batches | `false` restores fixed limits, including 512 points for distances |
 | `xcoreStagger` | `true` | `false` evaluates every target and threat as soon as it is due |
 | `xcoreStaggerFrames` | `4` | `3` to `6` combat updates to spread those evaluations over |
+| `xcoreMarketTurns` | `true` updates colonies outside your location every sixth campaign step, with all the time that passed | `false` updates every market on every step |
 | `xcoreShowStatus` | `true` | `false` hides the combat message |
 
 ## Background jobs for other mods
 
-**xCORE 2.9.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
+**xCORE 2.10.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
 
@@ -276,6 +296,9 @@ It stores nothing in saves.
 
 **Do battles play out the same?**
 Ships can make decisions concurrently. In crowded battles, fighters and carriers can also take longer to retry an unsuccessful target search. With **Stagger heavy AI work** on, a target or threat evaluation in a large battle can run up to five combat updates late, about 0.17 seconds. Steering, shields and firing still run on every update.
+
+**Does the campaign play out the same?**
+With **Update distant markets in turns** on, a colony outside your location can react up to five campaign steps late, a fraction of a second. It loses no time. Your own colonies and those in your location update on every step.
 
 **What if something goes wrong?**
 If one AI step fails, xCORE skips it. If that keeps happening, it switches itself off and the game carries on with its normal AI until you restart. Look for `xCORE` in `starsector-core/starsector.log`. On a game version it does not know, it is meant to stay off and say so.

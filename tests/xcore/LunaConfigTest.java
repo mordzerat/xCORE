@@ -91,6 +91,7 @@ public class LunaConfigTest {
         assert LunaMenu.enabled("xcoreStagger", values) && !LunaMenu.enabled("xcoreStaggerFrames", values);
         values.put("xcoreStagger", true);
         assert LunaMenu.enabled("xcoreStaggerFrames", values);
+        assert LunaMenu.enabled("xcoreMarketTurns", values);
         values.put("xcoreGpu", false);
         assert !LunaMenu.enabled("xcoreAdaptiveGpu", values);
         values.put("xcoreJobMode", "Off");
@@ -165,6 +166,11 @@ public class LunaConfigTest {
         assert "6".equals(System.getProperty("xcore.stagger"));
         save("xcoreStagger", false);
         assert "0".equals(System.getProperty("xcore.stagger"));
+        assert "0".equals(System.getProperty("xcore.marketTurns"));
+        save("xcoreMarketTurns", true);
+        assert "6".equals(System.getProperty("xcore.marketTurns"));
+        save("xcoreMarketTurns", false);
+        assert "0".equals(System.getProperty("xcore.marketTurns"));
         save("xcoreHudCampaign", true, "xcoreHudCombat", false, "xcoreHudHardware", true);
         assert Boolean.getBoolean("fr.hud.menu.campaign") && !Boolean.getBoolean("fr.hud.menu.combat");
         assert Boolean.getBoolean("fr.hud.menu.hardware");

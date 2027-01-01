@@ -14,14 +14,15 @@ public final class CampaignPatcher implements ClassFileTransformer {
         UTILS = "com/fs/starfarer/prototype/Utils", MISC = "com/fs/starfarer/api/util/Misc",
         FLEET = C + "fleet/CampaignFleet", BASE = C + "BaseLocation", ORBIT = C + "CircularOrbit",
         MEMORY = C + "rules/Memory", DATA = C + "econ/reach/CommodityMarketData",
-        MARKET = C + "econ/Market", STAT = "com/fs/starfarer/api/combat/MutableStatWithTempMods",
+        MARKET = C + "econ/Market", ECONOMY = C + "econ/Economy", STAT = "com/fs/starfarer/api/combat/MutableStatWithTempMods",
         STRATEGIC = C + "ai/StrategicModule", TACTICAL = C + "ai/TacticalModule",
+        VARIANT = "com/fs/starfarer/loading/specs/HullVariantSpec",
         VECTOR = "Lorg/lwjgl/util/vector/Vector2f;", LIST = "Ljava/util/List;", MAP = "Ljava/util/LinkedHashMap;",
         TOKEN = "L" + API + "SectorEntityToken;", LOCATION = "L" + API + "LocationAPI;";
     static final String ENGINE = C + "CampaignEngine", INTEL = C + "comms/v2/IntelManager";
     static final String MAP_INPUT = "com/fs/starfarer/coreui/o" + "O".repeat(255) + "/super";
     static final Set<String> targets = Set.of(UTILS, MISC, FLEET, BASE, ORBIT, MEMORY, DATA, STRATEGIC, TACTICAL,
-            ENGINE, INTEL, MAP_INPUT, MARKET, STAT);
+            ENGINE, INTEL, MAP_INPUT, MARKET, ECONOMY, STAT);
     final Set<String> done = ConcurrentHashMap.newKeySet();
     final Map<String, Object> state;
     volatile String radians;
@@ -50,13 +51,20 @@ public final class CampaignPatcher implements ClassFileTransformer {
                 }
                 case BASE -> location(method(node, "advance", null));
                 case ORBIT -> orbit(node);
-                case FLEET -> sensors(method(node, "updateCounts", "()V"));
+                case FLEET -> {
+                    sensors(method(node, "updateCounts", "()V"));
+                    hullMods(method(node, "advance", "(F)V"));
+                }
                 case MEMORY -> memory(method(node, "advance", "(F)V"));
                 case STRATEGIC -> route(method(node, "findNearestSafeJumpPoint", null), 6, 3, 4);
-                case TACTICAL -> route(method(node, "computeJumpPlanTo", null), 9, 6, 7);
+                case TACTICAL -> {
+                    route(method(node, "computeJumpPlanTo", null), 9, 6, 7);
+                    support(method(node, "hasEnoughStuffAround", null));
+                }
                 case DATA -> economy(node);
                 case MISC -> spatial(node);
                 case MARKET -> stocks(method(node, "advance", "(F)V"));
+                case ECONOMY -> turns(method(node, "advance", "(F)V"));
                 case STAT -> modifiers(node);
                 case ENGINE -> cursor(method(node, "findClosest", "(FFF)L" + C + "CampaignEntity;"), 11, 5, 0, 1, 1, false);
                 case INTEL -> cursor(method(node, "findNearestCommRelayToReceive", "(" + TOKEN + ")" + TOKEN),
@@ -118,7 +126,7 @@ public final class CampaignPatcher implements ClassFileTransformer {
     }
 
     static MethodInsnNode hook(String type, String name, String desc) {
-        return new MethodInsnNode(INVOKESTATIC, "xcore/agent/" + type + "Work", name, desc, false);
+        return new MethodInsnNode(INVOKESTATIC, "xcore/agent/" + (type.endsWith("Turns") ? type : type + "Work"), name, desc, false);
     }
 
     FieldInsnNode factor() {
@@ -159,11 +167,50 @@ public final class CampaignPatcher implements ClassFileTransformer {
         var start = next(branch.label);
         local(start, ALOAD, 9);
         check(next(start) instanceof MethodInsnNode v && v.name.equals("getLocation"), "fleet geometry");
-        InsnList test = new InsnList();
-        test.add(load(9)); test.add(load(11));
-        test.add(hook("Fleet", "unrelated", "(L" + FLEET + ";L" + FLEET + ";)Z"));
-        test.add(new JumpInsnNode(IFNE, skip.label));
-        m.instructions.insertBefore(start, test);
+        // Both the first pass and each later one reach the size check, where the index can move ahead.
+        var index = next(next(skip.label));
+        local(index, ILOAD, 10);
+        local(next(index), ALOAD, 7);
+        check(next(next(index)) instanceof MethodInsnNode size && size.name.equals("size")
+            && next(next(next(index))).getOpcode() == IF_ICMPLT, "fleet pair loop");
+        InsnList ahead = new InsnList();
+        ahead.add(load(7)); ahead.add(load(9)); ahead.add(new VarInsnNode(ILOAD, 10));
+        ahead.add(hook("Fleet", "next", "(" + LIST + "L" + FLEET + ";I)I"));
+        ahead.add(new VarInsnNode(ISTORE, 10));
+        m.instructions.insertBefore(index, ahead);
+    }
+
+    /** Skip distant fleets before the tactical AI looks up their points, memory and visibility. */
+    static void support(MethodNode m) {
+        check(m.desc.equals("(" + TOKEN + "FZZZL" + API + "BattleAPI;)Z"), "support arguments");
+        calls(m, FLEET, "getVisibilityLevelTo", null, 1);
+        var distances = calls(m, MISC, "getDistance", "(" + VECTOR + VECTOR + ")F", 2);
+        local(next(distances.get(0)), FSTORE, 17);
+        local(next(distances.get(1)), FSTORE, 21);
+        var range = calls(m, MISC, "getBattleJoinRange", "()F", 1).get(0);
+        local(next(range), FSTORE, 8);
+        AbstractInsnNode fleet = null;
+        for (var i : m.instructions) if (i instanceof VarInsnNode v && v.getOpcode() == ASTORE && v.var == 18) {
+            check(fleet == null, "support loop");
+            fleet = i;
+        }
+        check(fleet != null && next(fleet).getOpcode() == ALOAD, "support fleet");
+        var same = next(next(next(next(fleet))));
+        check(same.getOpcode() == IF_ACMPNE && next(same) instanceof JumpInsnNode, "support own fleet");
+        var skip = (JumpInsnNode)next(same);
+        check(skip.getOpcode() == GOTO, "support next fleet");
+        InsnList l = new InsnList();
+        l.add(load(1)); l.add(load(18)); l.add(new VarInsnNode(FLOAD, 8)); l.add(new VarInsnNode(FLOAD, 17));
+        l.add(hook("Fleet", "far", "(" + TOKEN + "L" + FLEET + ";FF)Z"));
+        l.add(new JumpInsnNode(IFNE, skip.label));
+        m.instructions.insert(fleet, l);
+    }
+
+    static void hullMods(MethodNode m) {
+        calls(m, "com/fs/starfarer/api/combat/HullModEffect", "advanceInCampaign", null, 1);
+        var mods = calls(m, VARIANT, "getAllMods", "()" + LIST, 1).get(0);
+        check(next(mods) instanceof MethodInsnNode i && i.name.equals("iterator"), "hull mod loop");
+        m.instructions.set(mods, hook("Hull", "mods", "(L" + VARIANT + ";)" + LIST));
     }
 
     static void sensors(MethodNode m) {
@@ -281,6 +328,21 @@ public final class CampaignPatcher implements ClassFileTransformer {
         m.instructions.insert(list, new VarInsnNode(FLOAD, 2));
         m.instructions.insert(list, load(0));
         m.instructions.set(loop, hook("Stock", "due", "(" + LIST + "L" + MARKET + ";F)Ljava/util/Iterator;"));
+    }
+
+    /** Distant markets take turns. The original loop still updates each market itself. */
+    static void turns(MethodNode m) {
+        var list = calls(m, ECONOMY, "getMarketsCopy", "()" + LIST, 1).get(0);
+        var loop = next(list);
+        check(loop instanceof MethodInsnNode i && i.name.equals("iterator") && i.owner.equals("java/util/List"), "market loop");
+        local(next(loop), ASTORE, 3);
+        var advance = calls(m, API + "econ/MarketAPI", "advance", "(F)V", 1).get(0);
+        var amount = previous(advance);
+        local(amount, FLOAD, 1);
+        local(previous(amount), ALOAD, 2);
+        m.instructions.set(amount, hook("MarketTurns", "amount", "()F"));
+        m.instructions.insert(list, new VarInsnNode(FLOAD, 1));
+        m.instructions.set(loop, hook("MarketTurns", "iterator", "(" + LIST + "F)Ljava/util/Iterator;"));
     }
 
     static void modifiers(ClassNode node) {

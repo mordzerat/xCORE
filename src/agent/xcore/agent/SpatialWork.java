@@ -6,6 +6,7 @@ import com.fs.starfarer.api.util.Misc;
 import com.fs.starfarer.campaign.BaseCampaignEntity;
 import com.fs.starfarer.campaign.CampaignOrbitalStation;
 import com.fs.starfarer.campaign.CampaignPlanet;
+import com.fs.starfarer.campaign.CustomCampaignEntity;
 import com.fs.starfarer.campaign.JumpPoint;
 import com.fs.starfarer.campaign.StarSystem;
 import com.fs.starfarer.campaign.econ.Market;
@@ -22,7 +23,8 @@ public final class SpatialWork {
         if (token == null) return false;
         Class<?> type = token.getClass();
         return type == CampaignFleet.class || type == CampaignPlanet.class || type == JumpPoint.class
-            || type == BaseCampaignEntity.class || type == CampaignOrbitalStation.class;
+            || type == BaseCampaignEntity.class || type == CampaignOrbitalStation.class
+            || type == CustomCampaignEntity.class;
     }
 
     public static List<?> systems(List<StarSystemAPI> systems, SectorEntityToken token, float radius, boolean nearest) {
@@ -42,7 +44,7 @@ public final class SpatialWork {
         batch.reserve(markets.size());
         for (int i = 0; i < markets.size(); i++) {
             MarketAPI market = markets.get(i);
-            if (market.getClass() != Market.class || !standard(market.getPrimaryEntity())
+            if (market.getClass() != Market.class || market.getPrimaryEntity() != null && !standard(market.getPrimaryEntity())
                 || !batch.copy(i, market.getLocationInHyperspace())) return markets;
         }
         return batch.candidates(markets, center, Misc.getUnitsPerLightYear(), radius, false);
