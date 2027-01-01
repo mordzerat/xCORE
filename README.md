@@ -4,7 +4,15 @@
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion.
 
-[Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+[Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Divisions](#divisions-command-and-control) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+
+## Changes since 2.4.0-rc.1
+
+These changes are on `main` and will be in the next release.
+
+Mods that wrap the game's ship AI can now [split their AI step](docs/DEVELOPMENT.md#split-ai-for-other-mods). The game's own AI runs on the workers and the mod's code stays on the game thread. Before, xCORE kept the whole ship on one core.
+
+[Divisions: Command and Control](#divisions-command-and-control) is the first mod to support it.
 
 ## Changes in 2.4.0-rc.1
 
@@ -98,6 +106,19 @@ The [cyrrp FR 1.1.1 release](https://github.com/cyrrp/starsector-render/releases
 
 See [mod coverage and exact fork links](docs/MODS.md) for the unofficial Kaysaar forks, Exiled Sector and the other projects used during testing. The title test checked startup. It does not establish full campaign compatibility. Prepatcher was absent from these tests.
 
+## Divisions: Command and Control
+
+[Divisions](https://github.com/defarius777/Divisions-Command-and-Control-Mod-for-Starsector) by Defarius groups warships into divisions and adds its own AI around each ship. xCORE and Divisions work alone or together, and there is nothing to configure.
+
+| Divisions build | With this xCORE |
+| --- | --- |
+| [mordzerat fork](https://github.com/mordzerat/Divisions-Command-and-Control-Mod-for-Starsector) | The game's AI inside Divisions' ships can use several cores |
+| Original 1.3 | Works, but ships in divisions keep their AI on one core |
+
+The fork also fixes Divisions' Warroom overlay, deployment screen and fleet size setting when Fast Rendering or xCORE's startup agent is active. Both rename some game members so they load on Java 28.
+
+Automated tests cover the AI order, failures and both Divisions builds, with and without FR. A full battle has not been tested and the speed gain has not been measured.
+
 ## Campaign
 
 - xCORE calculates fleet sensor cutoffs, circular orbit directions and producer and consumer shares. Large batches use multiple CPU threads.
@@ -190,7 +211,7 @@ Drawing comes on top of that. Small battles barely change.
 ## Questions
 
 **What stays on one core?**
-Movement, collision responses, damage, missile behavior, drawing, AI added by mods, ships with modded systems, custom autofire plugins or weapon range listeners, and their wing or station groups.
+Movement, collision responses, damage, missile behavior, drawing, AI added by mods (unless the mod offers [split AI](docs/DEVELOPMENT.md#split-ai-for-other-mods)), ships with modded systems, custom autofire plugins or weapon range listeners, and their wing or station groups.
 
 **Why are the visual presets missing?**
 Check the [tested versions](#tested-versions). The presets require the FR fork and the LunaLib menu. Without FR, the same xCORE build still handles CPU work and optional CUDA calculations.

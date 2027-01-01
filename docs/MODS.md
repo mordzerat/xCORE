@@ -44,6 +44,12 @@ These releases loaded alongside xCORE. Inclusion here confirms startup only. It 
 
 The same test included Console Commands 4.0.9, Elite Ships and Variants 1.6.2, Junk Yard Dogs 3.7.2, Tri-Tac Expansion 0.9.9, Unknown Skies 3.0.3 and Wondrous Weapons 0.6.1.
 
+## Mods that support split AI
+
+These mods let xCORE run the game's AI inside their ships on workers. xCORE does not patch them. See [split AI](DEVELOPMENT.md#split-ai-for-other-mods).
+
+- Divisions: Command and Control, in the [mordzerat fork](https://github.com/mordzerat/Divisions-Command-and-Control-Mod-for-Starsector). Covered by automated tests. A full battle has not been tested.
+
 ## What moves to workers
 
 - In recognized loops, xCORE copies locations once it identifies the query centre. It can split distance and squared distance calculations from 128 remaining entries. Adaptive routing times these operations separately. Fixed routing allows CUDA from 512 entries. The game still runs its filters, checks both live positions and takes the original path for changed coordinates. Nested queries invalidate earlier predictions.

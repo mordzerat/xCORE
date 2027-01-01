@@ -95,16 +95,16 @@ if ($Test -or $Package) {
             if ($LASTEXITCODE) { throw "GPU profile launch $run failed" }
         }
     }
-    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','CombatCacheTest','PatchTest','SharedDataTest','CampaignTest')
+    $suite = @('GpuRouterTest','TunerTest','NearbySetTest','CombatCacheTest','PatchTest','SharedDataTest','SplitAiTest','CampaignTest')
     if ($TestMods) { $suite += 'ModTest' }
     foreach ($testName in $suite) {
-        $useRenderer = $FastRendering -and $testName -in 'PatchTest','SharedDataTest','CampaignTest','ModTest'
+        $useRenderer = $FastRendering -and $testName -in 'PatchTest','SharedDataTest','SplitAiTest','CampaignTest','ModTest'
         $extra = @()
         if ($useRenderer) {
             $extra = @('-Dlog4j.defaultInitOverride=true', '-javaagent:fr.jar', '--enable-native-access=ALL-UNNAMED')
             # Fast Rendering reads starfarer_obf.jar relative to the working directory.
             Push-Location -LiteralPath $coreDir
-        } elseif ($testName -in 'PatchTest','SharedDataTest','CampaignTest','ModTest') {
+        } elseif ($testName -in 'PatchTest','SharedDataTest','SplitAiTest','CampaignTest','ModTest') {
             $extra = @("-javaagent:$agent", '--enable-native-access=ALL-UNNAMED')
         }
         try {

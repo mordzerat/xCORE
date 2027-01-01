@@ -45,6 +45,23 @@ The combat transformer checks its loader and scratch field references. A late fa
 
 Adaptive AI timing starts after 300 large passes. Each candidate gets 24 trials and needs 12 matching thread counts to qualify. If the median ratio of upper to lower quartile exceeds two, retry up to four times. Recheck after 900 passes for the first two choices, then after 3,000. Keep the current choice within 7% of the fastest. Numeric batches retain their own processor budget under the shared limit.
 
+## Split AI for other mods
+
+A mod that wraps the game's ship AI normally keeps the whole ship on the game thread. It can offer its step in two halves instead. xCORE finds them by name, so the mod needs no dependency on xCORE and keeps working without it.
+
+```java
+public ShipAIPlugin xcoreBeginAdvance(float dt) // returns the AI to advance, or null for no step
+public void xcoreEndAdvance(float dt)           // follows every non-null result, even if that AI failed
+```
+
+1. Make the class and both methods public. Let the mod's own `advance` call the first half, the returned AI and the second half, so both paths stay the same.
+2. In the first half, put the wrapped AI on the ship with `setShipAI`. Restore the wrapper in the second half. `BasicShipAI` refuses to run on a ship controlled by another AI.
+3. Keep all mod code in the two halves. xCORE calls every first half in ship order on the game thread, runs the game's AI on the workers, then calls every second half in the same order. Other ships may therefore still have their wrapped AI installed during a half.
+
+Only `BasicShipAI` and `FighterAI` go to workers. Any other returned AI runs on the game thread between the halves. Modded systems, range listeners and custom autofire plugins still keep the whole ship there, through the normal `advance`.
+
+[Divisions: Command and Control](https://github.com/mordzerat/Divisions-Command-and-Control-Mod-for-Starsector) uses this. `SplitAiTest` covers the order, failures and restored wrappers, and runs the installed Divisions JAR when there is one. Use `-Dxcore.testDivisions` to point the test at another JAR.
+
 ## Combat batches
 
 `GpuRouter` keeps two size bands per doubling for each CUDA operation. The size is the number of items, or active offers in the second half for trade. Five CPU samples and five split samples are collected across calls, without repeating game work. Timing starts on packed input and ends when the caller has its result. The comparison covers the device snapshot, submission, CPU prefix, readback and validation. It excludes shared input gathering and later engine work.

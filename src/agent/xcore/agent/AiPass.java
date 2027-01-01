@@ -91,11 +91,14 @@ public final class AiPass {
     // ---- the pass
     interface Task { void run(); }
     static void failed(Throwable t) { if (failure == null) failure = t; }
+    @SuppressWarnings("unchecked")
+    static <T extends Throwable> T rethrow(Throwable t) throws T { throw (T) t; }
     static final class Group implements Task { final ArrayList<AI> ai = new ArrayList<>(); float[] dt = new float[8];
         boolean mainOnly;
         void add(AI a, float d) { if (ai.size() == dt.length) dt = Arrays.copyOf(dt, dt.length * 2); dt[ai.size()] = d; ai.add(a); }
         @Override public void run() {
             for (int k = 0; k < ai.size(); k++) try {
+                if (ai.get(k) == null) continue; // a split AI without a step for a worker
                 View.begin(ai.get(k), battle);
                 if (FAIL_AT >= 0 && pass >= FAIL_AT) throw new IllegalStateException("fallback test");
                 ai.get(k).advance(dt[k]);
@@ -107,6 +110,8 @@ public final class AiPass {
     // Keep original order even if a later station module or wing member requires serial execution.
     static final Group order = new Group();
     static final ArrayList<Group> owners = new ArrayList<>();
+    /** Same order. Null unless a mod lets the game's AI run apart from its own code. */
+    static final ArrayList<SplitAi> splits = new ArrayList<>();
     static final AtomicInteger next = new AtomicInteger(), busy = new AtomicInteger();
     static volatile Throwable failure;
     static Worker[] workers;
@@ -122,7 +127,7 @@ public final class AiPass {
         if (!enabled) { ai.advance(dt); return; }
         if (count++ == 0) { start = System.nanoTime(); Local.game(); }
         order.add(ai, dt);
-        if (!(entity instanceof ShipAPI ship)) { owners.add(null); return; }
+        if (!(entity instanceof ShipAPI ship)) { owners.add(null); splits.add(null); return; }
         // Wing members read each other's plans, and so do the parts of a station. Keep each set in its original order.
         Object leader = ship.getWing();
         if (leader == null) leader = ship.getParentStation();
@@ -130,12 +135,14 @@ public final class AiPass {
         Group g = byLeader.get(leader);
         if (g == null) { g = new Group(); byLeader.put(leader, g); groups.add(g); }
         owners.add(g);
-        if (g.mainOnly) return;
-        if (!PARALLEL.contains(ai.getClass().getName()) || !safeShip(ship)) {
-            g.mainOnly = true;
-            return;
+        SplitAi split = null;
+        if (!g.mainOnly) {
+            boolean own = PARALLEL.contains(ai.getClass().getName());
+            if (!own) split = SplitAi.of(ai, g);
+            if (!own && split == null || !safeShip(ship)) { g.mainOnly = true; split = null; }
         }
-        g.add(ai, dt);
+        splits.add(split);
+        if (!g.mainOnly) g.add(ai, dt);
     }
 
     static boolean rangeListeners(ShipAPI ship) {
@@ -182,20 +189,25 @@ public final class AiPass {
             if (!serial && helpers > 0) serial = now == null || !Ranges.prepare(now.getShips());
             if (!serial && !groups.isEmpty()) {
                 try {
+                    for (int i = 0; i < splits.size(); i++)
+                        if (splits.get(i) != null && !owners.get(i).mainOnly) splits.get(i).begin(order.dt[i]);
                     tasks = groups;
                     actual = runAll(helpers);
                 } finally { Ranges.clear(); }
             }
             for (int i = 0; i < order.ai.size(); i++) {
                 Group owner = owners.get(i);
-                if (serial || owner == null || owner.mainOnly) order.ai.get(i).advance(order.dt[i]);
+                SplitAi split = splits.get(i);
+                if (split != null && split.begun) split.end(order.dt[i]);
+                else if (serial || owner == null || owner.mainOnly) order.ai.get(i).advance(order.dt[i]);
             }
             if (enabled && !unpatched()) {
                 if (Ranges.serial) { due.clear(); searched.clear(); }
                 else aimPass(threads);
             }
         } finally {
-            groups.clear(); byLeader.clear(); order.ai.clear(); owners.clear();
+            for (int i = 0; i < splits.size(); i++) if (splits.get(i) != null) splits.get(i).abandon(order.dt[i]);
+            groups.clear(); byLeader.clear(); order.ai.clear(); owners.clear(); splits.clear();
             tasks = null;
             if (!enabled) forget();
         }
@@ -219,7 +231,7 @@ public final class AiPass {
         RemovalIndex.end();
         CombatCache.clear();
         forget();
-        groups.clear(); byLeader.clear(); order.ai.clear(); owners.clear();
+        groups.clear(); byLeader.clear(); order.ai.clear(); owners.clear(); splits.clear();
         count = 0;
         tasks = null;
     }
