@@ -1,14 +1,12 @@
 # xCORE
 
-**xCORE 2.5.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
+**xCORE 2.6.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
 
 xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use an NVIDIA GPU. xCORE works without Prepatcher and needs no save conversion. [Combining the two is not recommended](#prepatcher-conflicts).
 
 [Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Divisions](#divisions-command-and-control) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
 
-## Unreleased
-
-These changes are on `main` and are not in the 2.5.0-rc.1 ZIP.
+## Changes in 2.6.0-rc.1
 
 **Stagger heavy AI work** spreads target and threat evaluations over 3 to 6 combat updates when at least 16 AI groups are active. Ships still steer, shield and fire on every update, and an evaluation runs at most 0.17 seconds late. It is on by default at 4. Change it on the **CPU** tab of the [settings menu](#settings), where it applies on save.
 
@@ -62,7 +60,7 @@ Thanks to [Oddisz (@andrzejsokolowski)](https://github.com/andrzejsokolowski) fo
 
 Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28**. Older Java runtimes cannot load this build. Fast Rendering, LunaLib and LazyLib are optional.
 
-1. Close Starsector. [Download the xCORE 2.5.0-rc.1 install ZIP](https://github.com/mordzerat/xCORE/releases/download/v2.5.0-rc.1/xCORE-2.5.0-rc.1.zip) and extract it into the game's `mods` folder. Check for `mods/xCORE/mod_info.json` and `mods/xCORE/jars/xCORE.jar`. The JAR includes all five carrier missions. If upgrading from an earlier benchmark preview, move the previous folder outside `mods` first and keep your profiles.
+1. Close Starsector. [Download the xCORE 2.6.0-rc.1 install ZIP](https://github.com/mordzerat/xCORE/releases/download/v2.6.0-rc.1/xCORE-2.6.0-rc.1.zip) and extract it into the game's `mods` folder. Check for `mods/xCORE/mod_info.json` and `mods/xCORE/jars/xCORE.jar`. The JAR includes all five carrier missions. If upgrading from an earlier benchmark preview, move the previous folder outside `mods` first and keep your profiles.
 2. With Fast Rendering, keep its normal launch options. Without FR on the stock RC10 game JAR, add `-javaagent:../mods/xCORE/agent/xCORE-agent.jar` to the JVM options when launching from `starsector-core`. This optional startup step normalizes invalid RC10 field and method names in memory before Java 28 loads them. Remove the option before deleting the mod or switching to FR.
 3. Enable **xCORE** in the launcher and start the game.
 
@@ -107,7 +105,7 @@ LunaLib starts with your values from `mods/xCORE/data/config/settings.json`. It 
 
 ## Tested versions
 
-**Required for xCORE 2.5.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
+**Required for xCORE 2.6.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
 
 | Project and build | What it adds | What was checked |
 | --- | --- | --- |
@@ -196,7 +194,7 @@ Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/co
 
 ## Background jobs for other mods
 
-**xCORE 2.5.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
+**xCORE 2.6.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
 
