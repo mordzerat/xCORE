@@ -16,22 +16,20 @@ public final class RangeWork {
     private static final ThreadLocal<CombatBatch> local = ThreadLocal.withInitial(CombatBatch::new);
 
     public static Iterator<?> nearby(List<?> list, CombatEntityAPI source, float range) {
-        if (!standard(source)) return list.iterator();
-        var route = route(list);
-        if (route == null) return list.iterator();
-        return candidates(list, source.getLocation(), range + source.getCollisionRadius(), true, route);
+        if (!standard(source) || !batched(list)) return list.iterator();
+        return candidates(list, source.getLocation(), range + source.getCollisionRadius(), true);
     }
 
     public static Iterator<?> around(List<?> list, Vector2f center, float range) {
-        return candidates(list, center, range, true, route(list));
+        return candidates(list, center, range, true);
     }
 
     public static Iterator<?> projectiles(List<?> list, Vector2f center, float range) {
-        return candidates(list, center, range, false, route(list));
+        return candidates(list, center, range, false);
     }
 
-    private static GpuRouter.Route route(List<?> list) {
-        return list.getClass() == ArrayList.class ? CombatBatch.route(false, list.size()) : null;
+    private static boolean batched(List<?> list) {
+        return list.getClass() == ArrayList.class && CombatBatch.accepts(list.size());
     }
 
     private static boolean standard(Object obj) {
@@ -41,8 +39,8 @@ public final class RangeWork {
             || t == Asteroid.class || t == DamagingExplosion.class || t == MovingRay.class;
     }
 
-    private static Iterator<?> candidates(List<?> list, Vector2f center, float range, boolean radii, GpuRouter.Route route) {
-        if (route == null || center == null) return list.iterator();
+    private static Iterator<?> candidates(List<?> list, Vector2f center, float range, boolean radii) {
+        if (!batched(list) || center == null) return list.iterator();
         int n = list.size();
         CombatBatch batch = local.get();
         batch.reserve(n, false);
@@ -57,7 +55,7 @@ public final class RangeWork {
             in[3*i+1] = v.y;
             in[3*i+2] = radii ? entity.getCollisionRadius() : 0;
         }
-        batch.run(false, n, center.x, center.y, range, route);
+        batch.run(false, n, center.x, center.y, range);
         ArrayList<Object> keep = new ArrayList<>();
         for (int i = 0; i < n; i++) if (batch.result[i] != 0) keep.add(list.get(i));
         return keep.iterator();

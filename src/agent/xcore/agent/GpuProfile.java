@@ -11,7 +11,7 @@ import java.util.zip.CRC32;
 
 /** One bounded local profile per device and CPU configuration. Optional even when the GPU is on. */
 final class GpuProfile implements AutoCloseable {
-    static final int VERSION = 1; // bump when the format, kernels or band semantics change
+    static final int VERSION = 2; // bump when the format, kernels or band semantics change
     private static final int MAX_BYTES = 64 * 1024;
     private static final String STATUS = "xcore.gpu.profile";
     private final Path file;

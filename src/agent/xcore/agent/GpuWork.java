@@ -3,7 +3,6 @@ package xcore.agent;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
-import java.util.Arrays;
 
 /** A single optional graphics card lane, driven through OpenCL. No campaign object or live simulation buffer crosses this boundary. */
 final class GpuWork {
@@ -42,7 +41,7 @@ final class GpuWork {
                     return;
                 }
                 ready = true;
-                status("on: " + driver.name + " (distances, combat grids, range checks and trade)");
+                status("on: " + driver.name + " (distances and trade)");
             } catch (Throwable t) { disable(t); }
         });
     }
@@ -71,20 +70,12 @@ final class GpuWork {
     private static void check() throws Throwable {
         int n = 4096;
         var random = new java.util.Random(71);
-        float[] xy = new float[2*n], out = new float[n], triples = new float[3*n];
+        float[] xy = new float[2*n], out = new float[n];
         for (int i = 0; i < xy.length; i++) xy[i] = random.nextFloat(-40000, 40000);
-        for (int i = 0; i < triples.length; i++) triples[i] = i % 3 == 2 ? random.nextFloat(0, 500) : random.nextFloat(-40000, 40000);
         float cx = -7.25f, cy = 32.6f;
         for (float units : new float[]{0, 1, 137.7f}) {
             driver.run(xy, n, cx, cy, units, out);
             for (int i = 0; i < n; i++) if (distance(xy, n, i, cx, cy, units) != out[i]) throw new ArithmeticException("distance check");
-        }
-        for (boolean grid : new boolean[]{true, false}) {
-            int[] result = new int[grid ? 4*n : n], expected = new int[result.length];
-            float scale = grid ? 301.3f : 20000;
-            driver.combat(grid, triples, n, cx, cy, scale, result);
-            CombatBatch.calculate(grid, triples, 0, n, cx, cy, scale, expected, 0);
-            if (!Arrays.equals(result, expected)) throw new ArithmeticException(grid ? "grid check" : "range check");
         }
         trade(new int[]{3, 5, 7, 7, 3, 8, 2}, 1, 0);
     }
@@ -129,26 +120,6 @@ final class GpuWork {
     }
 
     static boolean available() { return ready && !busy.get(); }
-
-    static Future<int[]> submitCombat(boolean grid, float[] input, int n, float x, float y, float scale) {
-        return dispatch(n, CombatBatch.minimum(grid), () -> {
-            int count = CombatBatch.deviceCount(n);
-            float[] copy = Arrays.copyOfRange(input, 3*(n-count), 3*n);
-            return () -> combat(grid, copy, count, x, y, scale);
-        });
-    }
-
-    private static int[] combat(boolean grid, float[] copy, int count, float x, float y, float scale) throws Throwable {
-        int width = grid ? 4 : 1;
-        int[] result = new int[width * count], expected = new int[width];
-        driver.combat(grid, copy, count, x, y, scale, result);
-        for (int i : new int[]{0, count / 2, count - 1}) {
-            CombatBatch.calculate(grid, copy, i, i+1, x, y, scale, expected, 0);
-            for (int j = 0; j < width; j++) if (result[width*i+j] != expected[j])
-                throw new ArithmeticException("combat mismatch");
-        }
-        return result;
-    }
 
     static Future<int[]> submitTrade(int[] input, int rows) {
         if (rows < 8 || input.length == input[3*(rows/2)]) return null;

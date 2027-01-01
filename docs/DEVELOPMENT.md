@@ -66,7 +66,9 @@ Only `BasicShipAI` and `FighterAI` go to workers. Any other returned AI runs on 
 
 ## Combat batches
 
-`GpuRouter` keeps two size bands per doubling for each GPU operation. The size is the number of items, or active offers in the second half for trade. Five CPU samples and five split samples are collected across calls, without repeating game work. Timing starts on packed input and ends when the caller has its result. The comparison covers the device snapshot, submission, CPU prefix, readback and validation. It excludes shared input gathering and later engine work.
+Combat grids and range searches are calculated on the CPU. `CombatBatch` uses one thread below 32,768 grid objects or 65,536 range candidates, where handing work to other threads costs more than it saves.
+
+The optional GPU handles distances and trade. `GpuRouter` keeps two size bands per doubling for each GPU operation. The size is the number of items, or active offers in the second half for trade. Five CPU samples and five split samples are collected across calls, without repeating game work. Timing starts on packed input and ends when the caller has its result. The comparison covers the device snapshot, submission, CPU prefix, readback and validation. It excludes shared input gathering and later engine work.
 
 The GPU needs a median saving above 10% and 1 microsecond to win a band. An existing win needs more than 4% and 1 microsecond to stay active. Each band samples again after 256 eligible calls on the GPU or 1,024 on CPU. Late results immediately trigger CPU routing. Missing capacity contributes no timing. `GpuRouter.summary()` reports each observed band's lower bound, medians in nanoseconds, completed comparisons and misses.
 
@@ -78,7 +80,7 @@ The background writer checks for changes every 30 seconds and flushes at normal 
 
 `RangePatcher` checks the loader, class file checksums, method signatures and range calls for each supported utility. `RangeWork` keeps candidates in order and uses the radius rules of the original overload. Unknown entity types use the original list. None of these utilities is a runtime dependency.
 
-`BattleTest` compares grid cells and list order before and after agent attachment. When the supported mod JARs are present, it loads the range methods in a separate class loader. The device test checks both combat kernels against Java, including batches that end partway through a work group.
+`BattleTest` compares grid cells and list order before and after agent attachment. When the supported mod JARs are present, it loads the range methods in a separate class loader. The device test checks the distance and trade kernels against Java, including batches that end partway through a work group.
 
 ## Mod integration checks
 

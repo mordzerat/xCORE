@@ -1,6 +1,6 @@
 # Background jobs for mods
 
-**xCORE 2.7.0-rc.1 keeps Jobs API 1.** Use `jars/xCORE.jar` from the xCORE ZIP as a compile-only dependency. Do not bundle the JAR or its classes with your mod. Players can leave xCORE uninstalled or [disable jobs](../README.md#background-jobs-for-other-mods). Keep a fallback for older versions that lack the API.
+**xCORE 2.8.0-rc.1 keeps Jobs API 1.** Use `jars/xCORE.jar` from the xCORE ZIP as a compile-only dependency. Do not bundle the JAR or its classes with your mod. Players can leave xCORE uninstalled or [disable jobs](../README.md#background-jobs-for-other-mods). Keep a fallback for older versions that lack the API.
 
 ## Example
 
@@ -29,7 +29,7 @@ Each refresh or close cancels the previous job and advances the panel's revision
 
 Since xCORE 2.0, mods can submit batches with `XCoreJobs.trySubmitDistances(modId, x, y, cx, cy, units, success, failure)`. Supply two equal-length float arrays and a positive, finite divisor. Use `1f` for world units. The success callback receives a float array in the same order. The method copies the coordinates before returning, so the caller can immediately reuse its arrays.
 
-The batch uses available CPU workers and can share large inputs with the GPU. Generic Java callables continue to use CPU workers. Check for this method separately if supporting older versions of Jobs API 1.
+The batch uses available CPU workers and can share large inputs with the GPU if the player turns it on. Generic Java callables continue to use CPU workers. Check for this method separately if supporting older versions of Jobs API 1.
 
 - Call `XCoreJobs.trySubmit(modId, task, success, failure)` on the game thread after the first campaign or combat frame. It returns `Optional<Job>`. An empty result means jobs are unavailable, the context is wrong, or the queue is full (eight outstanding jobs per mod, 64 total).
 - xCORE takes turns dispatching jobs across mods. Each mod's jobs are dispatched in submission order (FIFO), but results can arrive out of order. Combine repeated requests and avoid retrying every frame.

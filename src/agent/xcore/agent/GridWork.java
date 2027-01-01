@@ -38,8 +38,7 @@ public final class GridWork {
 
     public static Iterator<?> iterator(List<?> list) {
         if (list.getClass() != ArrayList.class) return list.iterator();
-        var route = CombatBatch.route(true, list.size());
-        if (route == null) return list.iterator();
+        if (!CombatBatch.accepts(list.size())) return list.iterator();
         GridWork g = local.get();
         if (!(g.size >= 1 && Float.isFinite(g.size))) return list.iterator();
         int n = list.size();
@@ -62,7 +61,7 @@ public final class GridWork {
             in[3*i+1] = p.y;
             in[3*i+2] = r;
         }
-        g.batch.run(true, n, g.originX, g.originY, g.size, route);
+        g.batch.run(true, n, g.originX, g.originY, g.size);
         return new Iterator<Object>() {
             final Iterator<?> source = list.iterator();
             int next;

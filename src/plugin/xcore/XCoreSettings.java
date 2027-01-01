@@ -5,7 +5,7 @@ import java.util.function.BooleanSupplier;
 
 /** The agent and the job queue must use the same CPU budget, even if jobs start after a settings edit. */
 record XCoreSettings(int threads, int limit, int campaign, boolean gpu, boolean adaptiveGpu,
-                     int combatGpu, int jobThreads, boolean combatJobs, boolean stagger, int staggerFrames, BooleanSupplier showStatus) {
+                     int jobThreads, boolean combatJobs, boolean stagger, int staggerFrames, BooleanSupplier showStatus) {
     static final int MIN_STAGGER = 3, MAX_STAGGER = 6;
     private static XCoreSettings active;
     private static boolean lunaMenu;
@@ -20,7 +20,7 @@ record XCoreSettings(int threads, int limit, int campaign, boolean gpu, boolean 
         boolean status = settings.getBoolean("xcoreShowStatus");
         var defaults = new XCoreSettings(settings.getInt("xcoreThreads"), settings.getInt("xcoreThreadLimit"),
                 settings.getInt("xcoreCampaignThreads"), settings.getBoolean("xcoreGpu"),
-                settings.getBoolean("xcoreAdaptiveGpu"), settings.getInt("xcoreCombatGpuThreshold"),
+                settings.getBoolean("xcoreAdaptiveGpu"),
                 settings.getInt("xcoreJobThreads"), settings.getBoolean("xcoreCombatJobs"),
                 settings.getBoolean("xcoreStagger"), settings.getInt("xcoreStaggerFrames"), () -> status);
         publishStagger(defaults.stagger(), defaults.staggerFrames());
@@ -54,7 +54,7 @@ record XCoreSettings(int threads, int limit, int campaign, boolean gpu, boolean 
 
     String agentOptions(String version) {
         return "threads=" + threads + ",campaign=" + ("0.98.5a-RC10".equals(version) ? campaign : 1)
-                + ",limit=" + limit + ",gpu=" + (gpu ? 1 : 0) + ",combatGpu=" + combatGpu
+                + ",limit=" + limit + ",gpu=" + (gpu ? 1 : 0)
                 + ",adaptive=" + (adaptiveGpu ? 1 : 0);
     }
 }

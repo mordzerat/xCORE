@@ -130,9 +130,6 @@ public class Agent {
         catch (Throwable t) { System.err.println("XCORE mod adapters unavailable: " + t); }
         GpuRouter.enabled = option(args, "adaptive").equals("1");
         System.setProperty("xcore.gpu.adaptive", Boolean.toString(GpuRouter.enabled));
-        try { CombatBatch.gpuThreshold = Math.max(-1, Integer.parseInt(option(args, "combatGpu"))); }
-        catch (NumberFormatException e) { System.err.println("XCORE ignoring invalid combat GPU threshold"); }
-        System.setProperty("xcore.gpu.combat.threshold", Integer.toString(CombatBatch.gpuThreshold));
         try { GpuWork.start(option(args, "gpu").equals("1")); }
         catch (Throwable t) { System.err.println("XCORE GPU unavailable: " + t); }
     }

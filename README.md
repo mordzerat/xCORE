@@ -1,10 +1,16 @@
 # xCORE
 
-**xCORE 2.7.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
+**xCORE 2.8.0-rc.1** · **Starsector 0.98.5a-RC10** · **Java 28**
 
-xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Combat grids, range searches and large distance calculations can also use a graphics card through OpenCL. xCORE works without Prepatcher and needs no save conversion. [Combining the two is not recommended](#prepatcher-conflicts).
+xCORE shares CPU time between campaign calculations, combat AI, automatic weapon targeting and background jobs from other mods. Large distance calculations and AoTD trade matching can optionally use a graphics card through OpenCL. xCORE works without Prepatcher and needs no save conversion. [Combining the two is not recommended](#prepatcher-conflicts).
 
 [Install](#install) · [Carrier benchmark](#carrier-benchmark) · [Tested versions](#tested-versions) · [Mod and fork list](docs/MODS.md) · [Settings](#settings) · [Divisions](#divisions-command-and-control) · [Campaign](#campaign) · [Threads](#threads) · [Mod API](#background-jobs-for-other-mods) · [Questions](#questions)
+
+## Changes in 2.8.0-rc.1
+
+- **GPU calculations are off by default.** On an RTX 3090 with an i7-8700, the CPU was faster at every batch size tested. You can [turn them on](#campaign) to try another graphics card. If you ran 2.7.0-rc.1 with LunaLib, your saved setting may still be on. Turn off **GPU → Use the GPU** and restart.
+- **Combat grids and range searches stay on the CPU**, on one thread unless the batch is very large. In a 50-second title-screen battle, grid calculations took 24 ms in total, down from 203 ms. They are a small part of each frame, so this does not noticeably change FPS.
+- The **Combat GPU threshold** setting (`xcoreCombatGpuThreshold`) is gone.
 
 ## Changes in 2.7.0-rc.1
 
@@ -68,7 +74,7 @@ Thanks to [Oddisz (@andrzejsokolowski)](https://github.com/andrzejsokolowski) fo
 
 Use [Starsector](https://fractalsoftworks.com/) **0.98.5a-RC10** with **Java 28**. Older Java runtimes cannot load this build. Fast Rendering, LunaLib and LazyLib are optional.
 
-1. Close Starsector. [Download the xCORE 2.7.0-rc.1 install ZIP](https://github.com/mordzerat/xCORE/releases/download/v2.7.0-rc.1/xCORE-2.7.0-rc.1.zip) and extract it into the game's `mods` folder. Check for `mods/xCORE/mod_info.json` and `mods/xCORE/jars/xCORE.jar`. The JAR includes all five carrier missions. If upgrading from an earlier benchmark preview, move the previous folder outside `mods` first and keep your profiles.
+1. Close Starsector. [Download the xCORE install ZIP from the latest release](https://github.com/mordzerat/xCORE/releases/latest) and extract it into the game's `mods` folder. Check for `mods/xCORE/mod_info.json` and `mods/xCORE/jars/xCORE.jar`. The JAR includes all five carrier missions. If upgrading from an earlier benchmark preview, move the previous folder outside `mods` first and keep your profiles.
 2. With Fast Rendering, keep its normal launch options. Without FR on the stock RC10 game JAR, add `-javaagent:../mods/xCORE/agent/xCORE-agent.jar` to the JVM options when launching from `starsector-core`. This optional startup step normalizes invalid RC10 field and method names in memory before Java 28 loads them. Remove the option before deleting the mod or switching to FR.
 3. Enable **xCORE** in the launcher and start the game.
 
@@ -98,14 +104,14 @@ With [LunaLib 2.1.0](https://github.com/Lukas22041/LunaLib/releases/tag/2.1.0) a
 | Tab | Controls | Applies |
 | --- | --- | --- |
 | CPU | Combat AI mode, total thread limit, campaign threads and staggering of heavy AI work | After restart. Staggering applies on save |
-| GPU | OpenCL calculations, adaptive routing and combat batch size | After restart |
+| GPU | OpenCL calculations and adaptive routing | After restart |
 | Background jobs | Worker limit and jobs during combat | After restart |
 | Interface | Combat status messages and, with compatible FR, FPS / Idle in combat, FPS / Idle in campaign and hardware readings | On save |
 | Combat visuals | Full or adaptive cosmetic detail in the [FR fork](https://github.com/mordzerat/starsector-render) v1.2.0-rc.3 or newer. The automatic switch needs v1.2.0-rc.5 | On save |
 
 **ULTRA** keeps full detail and is the default. **PERFORMANCE** targets 26 FPS, reducing new cosmetic particles down to 10%, fading small fighter glows at wide zoom and skipping new engine trails and cosmetic debris under sustained load. Existing particles keep their visibility until they expire. **CUSTOM** lets you adjust the target, minimum particle share and both effect switches. The CUSTOM controls dim for the other presets. **Switch to PERFORMANCE when slow** replaces ULTRA or CUSTOM after about a second below 12 FPS and restores it after about five seconds above 16. If the battle slows down again right away, the next return waits longer. These menu settings require LunaLib and a compatible FR build. They leave simulation settings alone.
 
-Inactive settings are dimmed and keep their values. For example, choose **Custom** under **Combat GPU threshold** to edit the minimum batch size. Switching back to **Follow routing** dims that field again.
+Inactive settings are dimmed and keep their values. For example, choose **Limited** under **Background jobs** to edit the worker limit. Switching back to **Automatic** dims that field again.
 
 Leave **Adaptive** selected to let combat AI tune its CPU use. Select **Fixed** to use a specific thread count. Choosing **Off** disables the xCORE agent and jobs. The independent FR display settings still work.
 
@@ -113,7 +119,7 @@ LunaLib starts with your values from `mods/xCORE/data/config/settings.json`. It 
 
 ## Tested versions
 
-**Required for xCORE 2.7.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
+**Required for xCORE 2.8.0-rc.1** · Starsector **0.98.5a-RC10** and **Java 28**. The Windows tests used [Temurin 28+29 EA](https://github.com/adoptium/temurin28-binaries/releases/tag/jdk-28%2B29-ea-beta) in windowed mode. CPU threading works without a GPU compute driver. Each project below is optional and installed separately.
 
 | Project and build | What it adds | What was checked |
 | --- | --- | --- |
@@ -153,26 +159,26 @@ Automated tests cover the AI order, failures and both Divisions builds, with and
 
 - xCORE calculates fleet sensor cutoffs, circular orbit directions and producer and consumer shares. Large batches use multiple CPU threads.
 - It skips unrelated fleet pairs, unreachable jump points and empty memory updates. It totals faction trade shares in one pass.
-- Map selection, comm-relay system distances and nearby system, market and fleet searches can share distance calculations between the CPU and GPU. The game still decides visibility, selection, range and ties.
+- Map selection, comm-relay system distances and nearby system, market and fleet searches calculate distances in batches, which can use the GPU if you turn it on. The game still decides visibility, selection, range and ties.
 - Mod callbacks, battle initiation, economic changes and fast-forward ticks stay in game order. Workers receive numbers copied from the game.
 
-GPU calculations start automatically when a graphics card supports them. They need the OpenCL library that comes with the graphics driver and Java native access. Mikohime can supply `--enable-native-access=ALL-UNNAMED`. Look for `XCORE GPU` in the launcher output, which names the card in use. With the GPU disabled, unavailable or late, the CPU handles the calculation. No OpenCL toolkit is required.
+GPU calculations are off by default, because the CPU was faster at every batch size tested on an RTX 3090 with an i7-8700. Other hardware may differ. To try them, turn on **GPU → Use the GPU** in the LunaLib menu, or set `"xcoreGpu": true` in `data/config/settings.json`, and restart. They need the OpenCL library that comes with the graphics driver and Java native access. Mikohime can supply `--enable-native-access=ALL-UNNAMED`. Look for `XCORE GPU` in the launcher output, which names the card in use. With the GPU disabled, unavailable or late, the CPU handles the calculation. No OpenCL toolkit is required.
 
 With several graphics cards, xCORE prefers one with its own memory, then the one with the most. Add `-Dxcore.opencl.device=` and part of a card's name to the Java options to choose another.
 
 ## Adaptive GPU routing
 
-By default, xCORE compares CPU-only time with the time to split a real batch between CPU and GPU. This includes queueing, transfers, waiting and copying results. It learns separately for combat grids, range checks, distances, squared distances and AoTD trade matching. Each operation can use the GPU at some sizes and the CPU at others.
+With the GPU on, xCORE compares CPU-only time with the time to split a real batch between CPU and GPU. This includes queueing, transfers, waiting and copying results. It learns separately for distances, squared distances and AoTD trade matching. Each operation can use the GPU at some sizes and the CPU at others.
 
 xCORE remembers its choices in `saves/common/xCORE/` when the launcher supplies the saves path. This keeps measurement updates out of AFAP's mod fingerprint. Launchers without a saves path still use `mods/xCORE/profiles/`. Changed measurements are saved every 30 seconds and on normal shutdown. A different GPU, driver version or CPU budget starts a separate profile. Switching back restores the earlier one.
 
-During play, xCORE periodically checks its choices as the workload changes. A busy GPU leaves the call on the CPU. A missed deadline puts that size back on the CPU immediately. An unreadable profile or read-only directory still allows learning in memory. To reset learning, close the game and move the `routing-*.bin` files out of both profile folders. With `xcoreCombatGpuThreshold` at its default, set `xcoreAdaptiveGpu` to `false` and restart to use all the original 2.2.1 limits.
+During play, xCORE periodically checks its choices as the workload changes. A busy GPU leaves the call on the CPU. A missed deadline puts that size back on the CPU immediately. An unreadable profile or read-only directory still allows learning in memory. To reset learning, close the game and move the `routing-*.bin` files out of both profile folders. Set `xcoreAdaptiveGpu` to `false` and restart to use fixed limits.
 
 ## Combat grids and range searches
 
 - Starsector builds grids to find nearby ships, missiles, asteroids and other objects. xCORE calculates the occupied cells in batches. The engine checks the current coordinates and size before using each result. It keeps control of insertion order, collision responses and damage.
 - xCORE also filters lists for six LazyLib 3.0.0 range searches and five searches each in compatible builds of Ship and Weapon Pack, Underworld and NSP. The original methods still perform their final checks. Other mods calling these utilities inherit the change automatically.
-- Small lists can briefly use the GPU during learning. When the CPU wins, lists below 512 entries return to their original iterators between checks. Larger lists keep CPU batching.
+- Lists below 512 entries use their original iterators. Larger ones are calculated in one batch on the CPU. Grids use extra threads from 32,768 objects and range searches from 65,536, because smaller batches finish sooner on one thread. Neither uses the GPU.
 - The adapters work in memory. The mods are optional. Unrecognized utility builds keep their original searches. Look for `XCORE combat grids` and `XCORE batched ranges` in the console to see which hooks loaded.
 
 ## Calculations in other mods
@@ -195,16 +201,15 @@ Use the [settings menu](#settings) or, without LunaLib, edit `mods/xCORE/data/co
 | `xcoreThreads` | `-1` tunes combat AI automatically, starting at full capacity in crowded fights | `0` uses all available processors, `1` disables xCORE, `2` or higher selects a fixed thread count |
 | `xcoreThreadLimit` | `0` adds no cap | A positive number limits the combined game thread, CPU workers, active mod jobs and GPU submissions |
 | `xcoreCampaignThreads` | `0` follows the combat limit or uses available processors with adaptive tuning | `1` disables campaign patches, `2` or higher selects a campaign limit |
-| `xcoreGpu` | `true` | `false` keeps all calculations on the CPU |
+| `xcoreGpu` | `false` keeps all calculations on the CPU | `true` lets distance and trade batches try the GPU |
 | `xcoreAdaptiveGpu` | `true` learns from timed batches | `false` restores fixed limits, including 512 points for distances |
-| `xcoreCombatGpuThreshold` | `-1` follows adaptive routing | `0` restores 2,048 for grids and 4,096 for range searches. Positive values force a common minimum for those two operations only. |
 | `xcoreStagger` | `true` | `false` evaluates every target and threat as soon as it is due |
 | `xcoreStaggerFrames` | `4` | `3` to `6` combat updates to spread those evaluations over |
 | `xcoreShowStatus` | `true` | `false` hides the combat message |
 
 ## Background jobs for other mods
 
-**xCORE 2.7.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
+**xCORE 2.8.0-rc.1 includes Jobs API 1.** Each mod chooses which calculations to send to it.
 
 Mods can opt in to share a pool of background workers separate from xCORE's ship AI threads. xCORE takes turns between mods so each gets a chance to run, with up to eight outstanding jobs per mod and 64 in total.
 
@@ -262,7 +267,7 @@ If one AI step fails, xCORE skips it. If that keeps happening, it switches itsel
 **Does it run on Linux and Mac?**
 Testing has been on Windows. On Linux the optional GPU calculations look for `libOpenCL.so.1`, then `libOpenCL.so`. Your distribution may offer the OpenCL driver for your card as a separate package. Without one, xCORE uses the CPU. GPU calculations are not set up for macOS.
 
-To skip the driver check entirely, turn off **GPU → Use the GPU** in the xCORE LunaLib menu and restart. Without LunaLib, set `"xcoreGpu": false` in `data/config/settings.json`. CPU threading remains available. If errors persist, include the exact error and nearby `XCORE GPU` lines from the launcher output in a report.
+If you turned on GPU calculations and want to skip the driver check again, turn off **GPU → Use the GPU** in the xCORE LunaLib menu and restart. Without LunaLib, set `"xcoreGpu": false` in `data/config/settings.json`. CPU threading remains available. If errors persist, include the exact error and nearby `XCORE GPU` lines from the launcher output in a report.
 
 ## More
 

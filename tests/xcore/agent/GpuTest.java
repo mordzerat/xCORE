@@ -33,27 +33,12 @@ public class GpuTest {
                     }
                 }
             }
-            for (int n : new int[]{1, 255, 256, 257, 20317, 65536, GpuDriver.COMBAT_CAPACITY, GpuDriver.CAPACITY}) {
+            for (int n : new int[]{1, 255, 256, 257, 20317, 65536, GpuDriver.CAPACITY}) {
                 float[] xy = new float[n * 2], out = new float[n];
                 for (int i = 0; i < xy.length; i++) xy[i] = r.nextFloat(-80000f, 80000f);
                 float cx = -7.25f, cy = 32.5f;
                 xy[0] = cx;
                 xy[n] = cy;
-                if (n <= GpuDriver.COMBAT_CAPACITY) {
-                    float[] input = new float[3*n];
-                    for (int i = 0; i < n; i++) {
-                        input[3*i] = i % 4 == 0 ? 300f * (i % 53 - 26) : xy[i];
-                        input[3*i+1] = xy[n+i];
-                        input[3*i+2] = i % 4 == 0 ? 0 : r.nextFloat(0, 500);
-                    }
-                    for (boolean grid : new boolean[]{true, false}) {
-                        int[] gpuOut = new int[n * (grid ? 4 : 1)], expected = new int[gpuOut.length];
-                        float x = grid ? 45 : cx, y = grid ? 17 : cy, scale = grid ? 300 : 40000;
-                        gpu.combat(grid, input, n, x, y, scale, gpuOut);
-                        CombatBatch.calculate(grid, input, 0, n, x, y, scale, expected, 0);
-                        if (!java.util.Arrays.equals(gpuOut, expected)) throw new AssertionError("combat " + grid + " " + n);
-                    }
-                }
                 for (float units : new float[]{0, 1, 2000f, 137.625f}) {
                     gpu.run(xy, n, cx, cy, units, out);
                     for (int i = 0; i < n; i++) {

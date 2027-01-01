@@ -5,7 +5,7 @@ import java.util.Arrays;
 
 /** Measurements of numeric batches. Never holds an engine object or buffer. */
 enum GpuRouter {
-    GRID, RANGE, DISTANCE, SQUARED, TRADE;
+    DISTANCE, SQUARED, TRADE;
 
     static volatile boolean enabled;
     static final Route CPU = new Route(null, false, false);

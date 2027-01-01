@@ -40,7 +40,6 @@ public class LunaConfigTest {
                 case "xcoreThreads" -> 6;
                 case "xcoreThreadLimit" -> 8;
                 case "xcoreCampaignThreads" -> 4;
-                case "xcoreCombatGpuThreshold" -> 7168;
                 case "xcoreJobThreads" -> 2;
                 case "xcoreStaggerFrames" -> 4;
                 default -> throw new AssertionError(a[0]);
@@ -88,18 +87,12 @@ public class LunaConfigTest {
         assert !LunaMenu.enabled("xcoreThreadLimit", values);
         assert !LunaMenu.enabled("xcoreJobThreads", values);
         assert LunaMenu.enabled("xcoreCombatJobs", values);
-        for (String mode : List.of("Follow routing", "Classic", "Custom")) {
-            values.put("xcoreCombatGpuMode", mode);
-            assert LunaMenu.enabled("xcoreCombatGpuThreshold", values) == mode.equals("Custom");
-            assert LunaMenu.enabled("xcoreAdaptiveGpu", values);
-        }
+        assert LunaMenu.enabled("xcoreAdaptiveGpu", values);
         assert LunaMenu.enabled("xcoreStagger", values) && !LunaMenu.enabled("xcoreStaggerFrames", values);
         values.put("xcoreStagger", true);
         assert LunaMenu.enabled("xcoreStaggerFrames", values);
         values.put("xcoreGpu", false);
         assert !LunaMenu.enabled("xcoreAdaptiveGpu", values);
-        assert !LunaMenu.enabled("xcoreCombatGpuMode", values);
-        assert !LunaMenu.enabled("xcoreCombatGpuThreshold", values);
         values.put("xcoreJobMode", "Off");
         assert !LunaMenu.enabled("xcoreCombatJobs", values);
         values.put("xcoreJobMode", "Limited");
@@ -136,7 +129,7 @@ public class LunaConfigTest {
         if (processors == 1) LunaSettingsLoader.INSTANCE.load(); // Exercise both mod load orders.
         var active = XCoreSettings.current();
         assert files.keySet().equals(Set.of("LunaSettings/xcore.json"));
-        assert active.agentOptions(VERSION).equals("threads=6,campaign=4,limit=8,gpu=0,combatGpu=7168,adaptive=0");
+        assert active.agentOptions(VERSION).equals("threads=6,campaign=4,limit=8,gpu=0,adaptive=0");
         assert active.agentOptions("unknown").contains("campaign=1,");
         assert active.jobThreads() == 2 && !active.combatJobs() && !active.showStatus().getAsBoolean();
         var tabs = new LinkedHashSet<String>();
@@ -187,14 +180,13 @@ public class LunaConfigTest {
         save("xcoreDetail", "ULTRA");
         assert "ULTRA".equals(System.getProperty("fr.detail.menu"));
         assert LunaSettings.getString("xcore", "xcoreThreadMode").equals("Fixed");
-        assert LunaSettings.getString("xcore", "xcoreCombatGpuMode").equals("Custom");
 
         var status = new XCoreStatus();
         status.init(Global.getCombatEngine());
         status.advance(4, List.of());
         assert messages.isEmpty();
         save("xcoreThreadMode", "Adaptive", "xcoreLimitEnabled", false, "xcoreCampaignMode", "Inherit",
-                "xcoreGpu", true, "xcoreAdaptiveGpu", true, "xcoreCombatGpuMode", "Follow routing",
+                "xcoreGpu", true, "xcoreAdaptiveGpu", true,
                 "xcoreJobMode", "Automatic", "xcoreCombatJobs", true, "xcoreShowStatus", true);
         status.advance(4, List.of());
         assert messages.equals(List.of("xCORE on: test"));
@@ -203,16 +195,16 @@ public class LunaConfigTest {
 
         // A new launch reads the saved values, even though the original JSON still differs.
         var next = XCoreSettings.load();
-        assert next.agentOptions(VERSION).equals("threads=-1,campaign=0,limit=0,gpu=1,combatGpu=-1,adaptive=1");
+        assert next.agentOptions(VERSION).equals("threads=-1,campaign=0,limit=0,gpu=1,adaptive=1");
         assert next.jobThreads() == 0 && next.combatJobs() && next.showStatus().getAsBoolean();
         assert LunaSettingsLoader.getSettingsData().size() == ids.size();
         save("xcoreThreadMode", "All available", "xcoreCampaignMode", "Off",
-                "xcoreCombatGpuMode", "Classic", "xcoreJobMode", "Off", "xcoreShowStatus", false);
+                "xcoreJobMode", "Off", "xcoreShowStatus", false);
         System.setProperty("xcore.status", "on: changed");
         status.advance(4, List.of());
         assert messages.size() == 1;
         next = XCoreSettings.load();
-        assert next.threads() == 0 && next.campaign() == 1 && next.combatGpu() == 0 && next.jobThreads() == -1;
+        assert next.threads() == 0 && next.campaign() == 1 && next.jobThreads() == -1;
         save("xcoreThreadMode", "Off");
         assert XCoreSettings.load().threads() == 1;
         save("xcoreThreadMode", "Fixed", "xcoreThreads", 1, "xcoreJobMode", "unknown");

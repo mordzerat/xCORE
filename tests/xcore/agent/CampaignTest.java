@@ -336,7 +336,7 @@ public class CampaignTest {
         boolean gpu = Boolean.getBoolean("xcore.testGpu");
         String path = new java.io.File(args[0]).getAbsolutePath().replace('\\', '/');
         ManagementFactory.getPlatformMBeanServer().invoke(new ObjectName("com.sun.management:type=DiagnosticCommand"),
-            "jvmtiAgentLoad", new Object[]{new String[]{"\"" + path + "=threads=0,campaign=0,limit=0,combatGpu=1,gpu=" + (gpu ? 1 : 0) + "\""}},
+            "jvmtiAgentLoad", new Object[]{new String[]{"\"" + path + "=threads=0,campaign=0,limit=0,gpu=" + (gpu ? 1 : 0) + "\""}},
             new String[]{String[].class.getName()});
         int threads = Runtime.getRuntime().availableProcessors();
         if (threads == 1) {
@@ -354,7 +354,7 @@ public class CampaignTest {
             orbits();
             decisions();
             modBatch();
-            battle.verify(gpu);
+            battle.verify();
             cursor(gpu);
             workload(threads);
         }

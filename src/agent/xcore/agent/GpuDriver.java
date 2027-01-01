@@ -13,7 +13,6 @@ import static java.lang.foreign.ValueLayout.*;
  */
 final class GpuDriver implements AutoCloseable {
     static final int CAPACITY = 1 << 20;
-    static final int COMBAT_CAPACITY = 1 << 18; // 7 words per item fit the shared allocation
     private static final long BYTES = 3L * CAPACITY * Float.BYTES;
     private static final int GROUP = 64;
     /** Test aids: part of a device name to choose it, and the double precision path for cards without exact square roots. */
@@ -41,7 +40,7 @@ final class GpuDriver implements AutoCloseable {
     private final Linker linker = Linker.nativeLinker();
     private final Deque<Owned> owned = new ArrayDeque<>();
     private final MemorySegment device, queue, buffer, staging, params, kernelSlot, global, local;
-    private final MemorySegment distances, cells, ranges, trade;
+    private final MemorySegment distances, trade;
     private final MethodHandle deviceInfo, setArgument, write, launch, read;
     private SymbolLookup symbols;
     final String name;
@@ -97,8 +96,6 @@ final class GpuDriver implements AutoCloseable {
             if (built != 0) throw new IllegalStateException("OpenCL build error " + built + ": " + buildLog(program));
             MethodHandle create = bind("clCreateKernel", ADDRESS, ADDRESS, ADDRESS, ADDRESS);
             distances = kernel(create, program, "distances", error);
-            cells = kernel(create, program, "cells", error);
-            ranges = kernel(create, program, "ranges", error);
             trade = kernel(create, program, "trade", error);
             buffer = own("clReleaseMemObject", (MemorySegment)bind("clCreateBuffer", ADDRESS, ADDRESS, JAVA_LONG, JAVA_LONG, ADDRESS, ADDRESS)
                 .invokeExact(context, 1L, BYTES, MemorySegment.NULL, error), error, "allocation"); // CL_MEM_READ_WRITE
@@ -111,7 +108,7 @@ final class GpuDriver implements AutoCloseable {
             params = arena.allocate(16, 8); // the item count, then three values the kernel defines
             kernelSlot = arena.allocate(ADDRESS);
             kernelSlot.set(ADDRESS, 0, buffer);
-            for (MemorySegment kernel : new MemorySegment[]{distances, cells, ranges, trade})
+            for (MemorySegment kernel : new MemorySegment[]{distances, trade})
                 check((int)setArgument.invokeExact(kernel, 0, ADDRESS.byteSize(), kernelSlot), "buffer argument");
             global = arena.allocate(JAVA_LONG);
             local = arena.allocate(JAVA_LONG);
@@ -202,16 +199,12 @@ final class GpuDriver implements AutoCloseable {
 
     void run(float[] xy, int n, float cx, float cy, float units, float[] out) throws Throwable {
         if (n <= 0 || n > CAPACITY || xy.length < n * 2 || out.length < n) throw new IllegalArgumentException();
-        execute(distances, xy, n, cx, cy, units, 2, 1);
+        MemorySegment.copy(xy, 0, staging, JAVA_FLOAT, 0, 2 * n);
+        params.set(JAVA_FLOAT, 4, cx);
+        params.set(JAVA_FLOAT, 8, cy);
+        params.set(JAVA_FLOAT, 12, units);
+        runKernel(distances, n, 2 * n * 4L, n * 4L);
         MemorySegment.copy(staging, JAVA_FLOAT, 0, out, 0, n);
-    }
-
-    void combat(boolean grid, float[] xyz, int n, float cx, float cy, float scale, int[] out) throws Throwable {
-        int width = grid ? 4 : 1;
-        if (n <= 0 || n > COMBAT_CAPACITY || xyz.length < 3*n || out.length < width*n)
-            throw new IllegalArgumentException();
-        execute(grid ? cells : ranges, xyz, n, cx, cy, scale, 3, width);
-        MemorySegment.copy(staging, JAVA_INT, 0, out, 0, width*n);
     }
 
     int[] trade(int[] input, int rows, int first) throws Throwable {
@@ -234,15 +227,6 @@ final class GpuDriver implements AutoCloseable {
         runKernel(trade, rows-first, input.length*4L, result.length*4L);
         MemorySegment.copy(staging, JAVA_INT, 0, result, 0, result.length);
         return result;
-    }
-
-    private void execute(MemorySegment kernel, float[] input, int n, float cx, float cy, float units,
-                         int inputs, int outputs) throws Throwable {
-        MemorySegment.copy(input, 0, staging, JAVA_FLOAT, 0, n * inputs);
-        params.set(JAVA_FLOAT, 4, cx);
-        params.set(JAVA_FLOAT, 8, cy);
-        params.set(JAVA_FLOAT, 12, units);
-        runKernel(kernel, n, n * inputs * 4L, n * outputs * 4L);
     }
 
     private void runKernel(MemorySegment kernel, int n, long bytes, long output) throws Throwable {
@@ -282,9 +266,6 @@ final class GpuDriver implements AutoCloseable {
         #define ROOT(a) sqrt(a)
         #endif
 
-        // Java's conversion: toward zero, clamped to the int range, NaN becomes zero.
-        int whole(float v) { return isnan(v) ? 0 : convert_int_sat_rtz(v); }
-
         __kernel void distances(__global float *data, uint n, float cx, float cy, float units) {
             uint i = get_global_id(0);
             if (i >= n) return;
@@ -294,29 +275,6 @@ final class GpuDriver implements AutoCloseable {
             if (units == 0.0f) { data[2 * n + i] = squared; return; }
             float root = ROOT(squared);
             data[2 * n + i] = DIVIDE(root, units);
-        }
-
-        __kernel void cells(__global float *data, uint n, float cx, float cy, float size) {
-            uint i = get_global_id(0);
-            if (i >= n) return;
-            float x = data[3 * i], y = data[3 * i + 1], r = data[3 * i + 2];
-            float left = x - r, low = y - r, right = x + r, high = y + r;
-            float a = DIVIDE(left, size), b = DIVIDE(low, size), c = DIVIDE(right, size), d = DIVIDE(high, size);
-            __global int *out = (__global int *)data + 3 * n + 4 * i;
-            out[0] = whole(cx + a);
-            out[1] = whole(cy + b);
-            out[2] = whole(cx + c);
-            out[3] = whole(cy + d);
-        }
-
-        __kernel void ranges(__global float *data, uint n, float cx, float cy, float radius) {
-            uint i = get_global_id(0);
-            if (i >= n) return;
-            float dx = data[3 * i] - cx, dy = data[3 * i + 1] - cy, reach = radius + data[3 * i + 2];
-            float xx = dx * dx, yy = dy * dy, limit = reach * reach;
-            float squared = xx + yy;
-            __global int *out = (__global int *)data;
-            out[3 * n + i] = squared <= limit ? 1 : 0;
         }
 
         // Each row lists its sellers, then its buyers. Rows write separate parts of the output.

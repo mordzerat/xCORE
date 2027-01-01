@@ -43,16 +43,9 @@ final class LunaConfig {
                 campaign >= 2 ? campaign : Math.max(2, processors), 2, processors, "CPU");
 
         addBoolean(MOD, "xcoreGpu", "Use the GPU",
-                "Run supported calculations on your graphics card through OpenCL. The CPU takes over when no suitable card is found.", defaults.gpu(), "GPU");
+                "Experimental. Try large distance and trade calculations on your graphics card through OpenCL. The CPU was faster in every test on an RTX 3090.", defaults.gpu(), "GPU");
         addBoolean(MOD, "xcoreAdaptiveGpu", "Adaptive GPU routing",
-                "Learn which batches run faster on the GPU. Disable to use fixed thresholds.", defaults.adaptiveGpu(), "GPU");
-        int threshold = defaults.combatGpu();
-        addRadio(MOD, "xcoreCombatGpuMode", "Combat GPU threshold",
-                "[Follow routing] uses the routing setting above. [Classic] requires 2,048 grid objects or 4,096 range candidates.",
-                threshold < 0 ? "Follow routing" : threshold == 0 ? "Classic" : "Custom", "Follow routing,Classic,Custom", "GPU");
-        number("xcoreCombatGpuThreshold", "Custom minimum batch size",
-                "Used only in [Custom] mode for combat grids and range searches. Smaller batches stay on the CPU.",
-                threshold > 0 ? threshold : 4096, 1, 65536, "GPU");
+                "Learn which batches run faster on the GPU. Disable to use fixed limits.", defaults.adaptiveGpu(), "GPU");
 
         int jobs = defaults.jobThreads();
         addRadio(MOD, "xcoreJobMode", "Background jobs",
@@ -70,7 +63,7 @@ final class LunaConfig {
         publishVisuals();
         publishStagger(defaults.stagger(), defaults.staggerFrames());
 
-        return configured(defaults, threads, campaign, threshold, jobs, status);
+        return configured(defaults, threads, campaign, jobs, status);
     }
 
     private static void visualSettings() {
@@ -101,7 +94,7 @@ final class LunaConfig {
         addBoolean(MOD, "xcoreDebris", "Reduce debris", "Hide cosmetic debris during heavy slowdowns.", true, tab);
     }
 
-    private static XCoreSettings configured(XCoreSettings defaults, int threads, int campaign, int threshold, int jobs, boolean status) {
+    private static XCoreSettings configured(XCoreSettings defaults, int threads, int campaign, int jobs, boolean status) {
         var settings = new XCoreSettings(
                 switch (LunaSettings.getString(MOD, "xcoreThreadMode")) {
                     case "Adaptive" -> -1;
@@ -118,12 +111,6 @@ final class LunaConfig {
                     case null, default -> campaign;
                 },
                 flag("xcoreGpu", defaults.gpu()), flag("xcoreAdaptiveGpu", defaults.adaptiveGpu()),
-                switch (LunaSettings.getString(MOD, "xcoreCombatGpuMode")) {
-                    case "Follow routing" -> -1;
-                    case "Classic" -> 0;
-                    case "Custom" -> number("xcoreCombatGpuThreshold", 1, threshold);
-                    case null, default -> threshold;
-                },
                 switch (LunaSettings.getString(MOD, "xcoreJobMode")) {
                     case "Automatic" -> 0;
                     case "Off" -> -1;

@@ -58,7 +58,7 @@ public class JobsLifecycleTest {
 
         XCorePlugin plugin = new XCorePlugin();
         var settings = XCoreSettings.current();
-        assert settings.agentOptions("0.98.5a-RC10").equals("threads=0,campaign=0,limit=0,gpu=1,combatGpu=0,adaptive=1");
+        assert settings.agentOptions("0.98.5a-RC10").equals("threads=0,campaign=0,limit=0,gpu=1,adaptive=1");
         assert settings.combatJobs() && settings.showStatus().getAsBoolean();
         assert XCoreJobs.apiVersion() == 1;
         assert XCoreJobs.trySubmit("early", () -> 0, n -> {}, e -> {}).isEmpty();

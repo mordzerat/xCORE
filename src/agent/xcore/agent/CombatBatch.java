@@ -1,31 +1,18 @@
 package xcore.agent;
 
-/** Packed (x, y, radius) triples. No engine references are visible to CPU or GPU workers. */
+/** Packed (x, y, radius) triples. No engine references are visible to CPU workers. */
 final class CombatBatch {
-    private static final int CPU_MIN = 512;
-    // -1 follows the router, 0 restores the 2.2.1 cutoffs, positive values force a minimum.
-    static int gpuThreshold = -1;
+    private static final int MINIMUM = 512;
+    // Handing work to other threads costs more than it saves below these sizes.
+    private static final int SPLIT_GRID = 1 << 15, SPLIT_RANGE = 1 << 16;
 
-    static int minimum(boolean grid) {
-        int threshold = gpuThreshold;
-        if (threshold < 0 && GpuRouter.enabled) return 1;
-        return threshold > 0 ? threshold : (grid ? 2048 : 4096);
+    // Small lists keep the engine's own iterator, avoiding the snapshot.
+    static boolean accepts(int n) { return n >= MINIMUM; }
+
+    static int threads(boolean grid, int n) {
+        return n < (grid ? SPLIT_GRID : SPLIT_RANGE) ? 1 : AiPass.computeThreads();
     }
 
-    // Null keeps the engine's own iterator for small CPU-only lists, avoiding the snapshot.
-    static GpuRouter.Route route(boolean grid, int n) {
-        GpuRouter.Route route = GpuRouter.CPU;
-        if (n >= minimum(grid) && AiPass.computeThreads() > 1) {
-            if (gpuThreshold < 0 && GpuRouter.enabled)
-                route = (grid ? GpuRouter.GRID : GpuRouter.RANGE).route(n);
-            else if (GpuWork.available()) route = GpuRouter.FIXED;
-        }
-        return n < CPU_MIN && route == GpuRouter.CPU ? null : route;
-    }
-
-    static int deviceCount(int n) {
-        return n == 1 ? 1 : Math.min(GpuDriver.COMBAT_CAPACITY, n / 2);
-    }
     float[] input = new float[0];
     int[] result = new int[0];
 
@@ -35,19 +22,12 @@ final class CombatBatch {
         if (result.length < size) result = new int[Math.max(size, 2*result.length)];
     }
 
-    boolean run(boolean grid, int n, float x, float y, float scale, GpuRouter.Route route) {
-        long start = route.start();
+    void run(boolean grid, int n, float x, float y, float scale) {
         float[] in = input;
         int[] out = result;
-        int width = grid ? 4 : 1;
-        int threads = AiPass.computeThreads();
-        var pending = route.gpu() && threads > 1 ? GpuWork.submitCombat(grid, in, n, x, y, scale) : null;
-        int prefix = pending == null ? n : n - deviceCount(n);
+        int width = grid ? 4 : 1, threads = threads(grid, n);
         CampaignWork.Range cpu = (from, to) -> calculate(grid, in, from, to, x, y, scale, out, width*from);
-        if (prefix > 0 && !CampaignWork.run(prefix, CPU_MIN/2, threads - (pending == null ? 0 : 1), cpu)) cpu.run(0, prefix);
-        boolean used = pending != null && GpuWork.collect(pending, width*prefix, out);
-        if (pending != null && !used) cpu.run(prefix, n);
-        return route.finish(start, pending != null, used);
+        if (threads < 2 || !CampaignWork.run(n, MINIMUM, threads, cpu)) cpu.run(0, n);
     }
 
     static void calculate(boolean grid, float[] in, int from, int to, float cx, float cy, float scale,

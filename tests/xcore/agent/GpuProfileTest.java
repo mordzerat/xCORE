@@ -38,11 +38,11 @@ public final class GpuProfileTest {
             assert first.load() == 0;
             first.checkpoint();
             assert !Files.exists(dir);
-            train(GpuRouter.GRID.band(400), 20_000, 100_000);
-            train(GpuRouter.RANGE.band(400), 100_000, 20_000);
+            train(GpuRouter.SQUARED.band(400), 20_000, 100_000);
+            train(GpuRouter.DISTANCE.band(400), 100_000, 20_000);
             GpuRouter.SQUARED.band(257).record(false, 25_000);
             GpuRouter.TRADE.band(512).miss();
-            for (int i=0; i<250; i++) assert GpuRouter.RANGE.band(400).next().gpu();
+            for (int i=0; i<250; i++) assert GpuRouter.DISTANCE.band(400).next().gpu();
             first.checkpoint();
             assert Files.isRegularFile(file);
             GpuRouter.DISTANCE.band(1382).record(false, 13_000);
@@ -76,18 +76,18 @@ public final class GpuProfileTest {
         try (var second = new GpuProfile(dir, key)) {
             assert second.load() == 5;
             assert Arrays.equals(saved, state());
-            assert GpuRouter.GRID.band(400).next() == GpuRouter.CPU;
+            assert GpuRouter.SQUARED.band(400).next() == GpuRouter.CPU;
             assert GpuRouter.TRADE.band(512).next() == GpuRouter.CPU;
             assert GpuRouter.SQUARED.band(257).next().gpu();
             assert GpuRouter.DISTANCE.band(1382).next().gpu();
-            var b = GpuRouter.RANGE.band(400);
+            var b = GpuRouter.DISTANCE.band(400);
             for (int i=0; i<6; i++) assert b.next().gpu();
             train(b, 12_000, 50_000);
             assert b.next() == GpuRouter.CPU;
         }
         restore(empty);
         assert new GpuProfile(dir, key).load() == 5;
-        assert GpuRouter.RANGE.band(400).next() == GpuRouter.CPU;
+        assert GpuRouter.DISTANCE.band(400).next() == GpuRouter.CPU;
         restore(empty);
         Files.copy(file, dir.resolve("routing-" + other + ".bin"));
         assert new GpuProfile(dir, other).load() == 0;
@@ -105,9 +105,9 @@ public final class GpuProfileTest {
         // A regular file in place of the directory must not disable routing or overwrite the file.
         try (var blocked = new GpuProfile(file, key)) {
             assert blocked.load() == 0;
-            train(GpuRouter.GRID.band(400), 100_000, 20_000);
+            train(GpuRouter.SQUARED.band(400), 100_000, 20_000);
             blocked.checkpoint();
-            assert GpuRouter.GRID.band(400).next().gpu();
+            assert GpuRouter.SQUARED.band(400).next().gpu();
             assert Files.size(file) == 65537;
         }
         System.out.println("GpuProfileTest passed");

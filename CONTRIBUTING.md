@@ -38,8 +38,10 @@ game, so GitHub does not run it. See [Development](docs/DEVELOPMENT.md) for the 
 xCORE's GPU calculations use OpenCL and have only been tested on an NVIDIA RTX 3090 under Windows. Results from
 AMD and Intel cards, and from Linux, help most. You don't need to change any code:
 
-1. Start the game with xCORE and look for `XCORE GPU` in the launcher output.
-2. Report the whole line, your card, its driver version and your operating system. `on:` means the card passed
+1. Turn on **GPU → Use the GPU** in the LunaLib menu, or set `"xcoreGpu": true` in `data/config/settings.json`.
+   It is off by default.
+2. Restart the game and look for `XCORE GPU` in the launcher output.
+3. Report the whole line, your card, its driver version and your operating system. `on:` means the card passed
    the startup checks. `CPU fallback` gives the reason it was not used.
 
 On Windows with the game and JDK 28, `./build.ps1 -TestGpu` also compares every calculation with Java's. The build
